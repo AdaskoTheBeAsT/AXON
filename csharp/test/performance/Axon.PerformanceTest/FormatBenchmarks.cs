@@ -5,346 +5,215 @@ using BenchmarkDotNet.Columns;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Jobs;
 using BenchmarkDotNet.Reports;
-using Toon;
+using Cysharp.AI.Converters;
+using ToonDotNet = ToonFormat.Toon;
+using ToonFormatDecoder = Toon.Format.ToonDecoder;
+using ToonFormatEncoder = Toon.Format.ToonEncoder;
+using ToonNetSerializer = ToonNet.Core.Serialization.ToonSerializer;
 
 namespace Axon.Performance;
 
-/// <summary>
-/// Comprehensive benchmarks comparing AXON vs TOON vs JSON formats.
-/// Tests serialization speed, deserialization speed, and token efficiency.
-/// </summary>
-[Config(typeof(BenchmarkConfig))]
+public sealed class PerfBenchmarkConfig : ManualConfig
+{
+    public PerfBenchmarkConfig()
+    {
+        AddJob(Job.ShortRun
+            .WithWarmupCount(3)
+            .WithIterationCount(8)
+            .WithId("ShortRun"));
+
+        SummaryStyle = SummaryStyle.Default.WithRatioStyle(RatioStyle.Trend);
+    }
+}
+
+[Config(typeof(PerfBenchmarkConfig))]
 [MemoryDiagnoser]
 [RankColumn]
-public class FormatBenchmarks
+public class EmployeeSerializeBenchmarks
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = false, // Compact JSON for fair comparison
     };
 
-    // Small payload: ~5KB (100 employees)
-    private List<Employee> _employeesSmall = null!;
-    private string _axonEmployeesSmall = null!;
-    private string _toonEmployeesSmall = null!;
-    private string _jsonEmployeesSmall = null!;
-    private object _toonDataSmall = null!;
-
-    // Medium payload: ~50KB (100 orders)
-    private List<Order> _ordersMedium = null!;
-    private string _axonOrdersMedium = null!;
-    private string _toonOrdersMedium = null!;
-    private string _jsonOrdersMedium = null!;
-    private object _toonDataMedium = null!;
-
-    // Large payload: ~500KB (1000 repos)
-    private List<GitHubRepo> _reposLarge = null!;
-    private string _axonReposLarge = null!;
-    private string _toonReposLarge = null!;
-    private string _jsonReposLarge = null!;
-    private object _toonDataLarge = null!;
-
-    // XL payload: ~1MB (time series)
-    private List<MetricRecord> _metricsXl = null!;
-    private string _axonMetricsXl = null!;
-    private string _toonMetricsXl = null!;
-    private string _jsonMetricsXl = null!;
-    private object _toonDataXl = null!;
+    private List<Employee> _employees = null!;
+    private List<EmployeeSg> _employeesSg = null!;
+    private EmployeeSg[] _employeesSgArray = null!;
 
     [GlobalSetup]
     public void Setup()
     {
-        // Generate test data
-        _employeesSmall = TestDataGenerator.GenerateEmployees(100);
-        _ordersMedium = TestDataGenerator.GenerateOrders(100);
-        _reposLarge = TestDataGenerator.GenerateRepos(500);
-        _metricsXl = TestDataGenerator.GenerateMetrics(1000);
-
-        // Prepare AXON formats
-        _axonEmployeesSmall = AxonSerializer.Serialize(_employeesSmall, nameof(Employee));
-        _axonOrdersMedium = AxonSerializer.Serialize(_ordersMedium, nameof(Order));
-        _axonReposLarge = AxonSerializer.Serialize(_reposLarge, "Repo");
-        _axonMetricsXl = AxonSerializer.Serialize(_metricsXl, "Metric");
-
-        // Prepare TOON data (needs anonymous objects for ToonEncoder)
-        _toonDataSmall = new
-        {
-            employees = _employeesSmall.Select(e => new
-            {
-                id = e.Id,
-                name = e.Name,
-                email = e.Email,
-                department = e.Department,
-                salary = e.Salary,
-                yearsExperience = e.YearsExperience,
-                active = e.Active,
-            }).ToList(),
-        };
-
-        _toonDataMedium = new
-        {
-            orders = _ordersMedium.Select(o => new
-            {
-                orderId = o.OrderId,
-                customerId = o.CustomerId,
-                customerName = o.CustomerName,
-                customerEmail = o.CustomerEmail,
-                shippingAddress = o.ShippingAddress,
-                shippingCity = o.ShippingCity,
-                shippingCountry = o.ShippingCountry,
-                shippingZip = o.ShippingZip,
-                subtotal = o.Subtotal,
-                tax = o.Tax,
-                total = o.Total,
-                itemCount = o.ItemCount,
-                orderDate = o.OrderDate.ToString("O"),
-                shippedDate = o.ShippedDate?.ToString("O"),
-                status = o.Status,
-                paymentMethod = o.PaymentMethod,
-            }).ToList(),
-        };
-
-        _toonDataLarge = new
-        {
-            repos = _reposLarge.Select(r => new
-            {
-                id = r.Id,
-                name = r.Name,
-                fullName = r.FullName,
-                description = r.Description,
-                url = r.Url,
-                htmlUrl = r.HtmlUrl,
-                cloneUrl = r.CloneUrl,
-                language = r.Language,
-                defaultBranch = r.DefaultBranch,
-                license = r.License,
-                stars = r.Stars,
-                forks = r.Forks,
-                watchers = r.Watchers,
-                openIssues = r.OpenIssues,
-                size = r.Size,
-                isPrivate = r.Private,
-                isFork = r.Fork,
-                archived = r.Archived,
-                disabled = r.Disabled,
-                createdAt = r.CreatedAt.ToString("O"),
-                updatedAt = r.UpdatedAt.ToString("O"),
-                pushedAt = r.PushedAt.ToString("O"),
-            }).ToList(),
-        };
-
-        _toonDataXl = new
-        {
-            metrics = _metricsXl.Select(m => new
-            {
-                timestamp = m.Timestamp.ToString("O"),
-                views = m.Views,
-                clicks = m.Clicks,
-                conversions = m.Conversions,
-                revenue = m.Revenue,
-                bounceRate = m.BounceRate,
-            }).ToList(),
-        };
-
-        // Pre-encode TOON
-        _toonEmployeesSmall = ToonEncoder.Encode(_toonDataSmall);
-        _toonOrdersMedium = ToonEncoder.Encode(_toonDataMedium);
-        _toonReposLarge = ToonEncoder.Encode(_toonDataLarge);
-        _toonMetricsXl = ToonEncoder.Encode(_toonDataXl);
-
-        // Pre-encode JSON
-        _jsonEmployeesSmall = JsonSerializer.Serialize(_employeesSmall, JsonOptions);
-        _jsonOrdersMedium = JsonSerializer.Serialize(_ordersMedium, JsonOptions);
-        _jsonReposLarge = JsonSerializer.Serialize(_reposLarge, JsonOptions);
-        _jsonMetricsXl = JsonSerializer.Serialize(_metricsXl, JsonOptions);
+        _employees = TestDataGenerator.GenerateEmployees(1000);
+        _employeesSg = TestDataGenerator.GenerateEmployeesSg(1000);
+        _employeesSgArray = [.. _employeesSg];
     }
 
-    // ==================== SERIALIZATION BENCHMARKS ====================
+    [Benchmark(Description = "AXON (SourceGen)")]
+    public string AxonSourceGen() => AxonSerializer.Serialize(_employeesSg, EmployeeSg.AxonTypeInfo);
 
-    [Benchmark(Description = "AXON Serialize - Small (100 emp, ~5KB)")]
-    [BenchmarkCategory("Serialize", "Small")]
-    public string AxonSerializeSmall() => AxonSerializer.Serialize(_employeesSmall, nameof(Employee));
+    [Benchmark(Description = "AXON (Reflection)")]
+    public string AxonReflection() => AxonSerializer.Serialize(_employees);
 
-    [Benchmark(Description = "AXON Serialize - Medium (100 orders, ~50KB)")]
-    [BenchmarkCategory("Serialize", "Medium")]
-    public string AxonSerializeMedium() => AxonSerializer.Serialize(_ordersMedium, nameof(Order));
+    [Benchmark(Description = "ToonNet.Core 4.0.2 (SourceGen)")]
+    public string ToonNetCoreSourceGen() => ToonNetSerializer.Serialize(_employeesSg);
 
-    [Benchmark(Description = "AXON Serialize - Large (500 repos, ~500KB)")]
-    [BenchmarkCategory("Serialize", "Large")]
-    public string AxonSerializeLarge() => AxonSerializer.Serialize(_reposLarge, "Repo");
+    [Benchmark(Description = "ToonNet.Core 4.0.2 (Reflection)")]
+    public string ToonNetCoreReflection() => ToonNetSerializer.Serialize(_employees);
 
-    [Benchmark(Description = "AXON Serialize - XL (1000 metrics, ~1MB)")]
-    [BenchmarkCategory("Serialize", "XL")]
-    public string AxonSerializeXl() => AxonSerializer.Serialize(_metricsXl, "Metric");
+    [Benchmark(Description = "Cysharp ToonEncoder 2.0.0 (SG)")]
+    public string CysharpSourceGen() => Axon_Performance_EmployeeSgTabularArrayConverter.EncodeAsTabularArray(_employeesSgArray);
 
-    [Benchmark(Description = "TOON Encode - Small (100 emp, ~5KB)")]
-    [BenchmarkCategory("Serialize", "Small")]
-    public string ToonSerializeSmall() => ToonEncoder.Encode(_toonDataSmall);
+    [Benchmark(Description = "System.Text.Json (SourceGen)")]
+    public string StjSourceGen() => JsonSerializer.Serialize(_employeesSg, PerfJsonContext.Default.ListEmployeeSg);
 
-    [Benchmark(Description = "TOON Encode - Medium (100 orders, ~50KB)")]
-    [BenchmarkCategory("Serialize", "Medium")]
-    public string ToonSerializeMedium() => ToonEncoder.Encode(_toonDataMedium);
+    [Benchmark(Baseline = true, Description = "System.Text.Json (Reflection)")]
+    public string StjReflection() => JsonSerializer.Serialize(_employees, JsonOptions);
 
-    [Benchmark(Description = "TOON Encode - Large (500 repos, ~500KB)")]
-    [BenchmarkCategory("Serialize", "Large")]
-    public string ToonSerializeLarge() => ToonEncoder.Encode(_toonDataLarge);
+    [Benchmark(Description = "Toon.DotNet 4.1.1")]
+    public string ToonDotNetEncode() => ToonDotNet.Encode(_employees);
 
-    [Benchmark(Description = "TOON Encode - XL (1000 metrics, ~1MB)")]
-    [BenchmarkCategory("Serialize", "XL")]
-    public string ToonSerializeXl() => ToonEncoder.Encode(_toonDataXl);
-
-    [Benchmark(Description = "JSON Serialize - Small (100 emp, ~5KB)")]
-    [BenchmarkCategory("Serialize", "Small")]
-    public string JsonSerializeSmall() => JsonSerializer.Serialize(_employeesSmall, JsonOptions);
-
-    [Benchmark(Description = "JSON Serialize - Medium (100 orders, ~50KB)")]
-    [BenchmarkCategory("Serialize", "Medium")]
-    public string JsonSerializeMedium() => JsonSerializer.Serialize(_ordersMedium, JsonOptions);
-
-    [Benchmark(Description = "JSON Serialize - Large (500 repos, ~500KB)")]
-    [BenchmarkCategory("Serialize", "Large")]
-    public string JsonSerializeLarge() => JsonSerializer.Serialize(_reposLarge, JsonOptions);
-
-    [Benchmark(Description = "JSON Serialize - XL (1000 metrics, ~1MB)")]
-    [BenchmarkCategory("Serialize", "XL")]
-    public string JsonSerializeXl() => JsonSerializer.Serialize(_metricsXl, JsonOptions);
-
-    // ==================== DESERIALIZATION BENCHMARKS ====================
-
-    [Benchmark(Description = "AXON Parse - Small")]
-    [BenchmarkCategory("Deserialize", "Small")]
-    public object AxonParseSmall() => AxonParser.Parse(_axonEmployeesSmall);
-
-    [Benchmark(Description = "AXON Parse - Medium")]
-    [BenchmarkCategory("Deserialize", "Medium")]
-    public object AxonParseMedium() => AxonParser.Parse(_axonOrdersMedium);
-
-    [Benchmark(Description = "AXON Parse - Large")]
-    [BenchmarkCategory("Deserialize", "Large")]
-    public object AxonParseLarge() => AxonParser.Parse(_axonReposLarge);
-
-    [Benchmark(Description = "AXON Parse - XL")]
-    [BenchmarkCategory("Deserialize", "XL")]
-    public object AxonParseXl() => AxonParser.Parse(_axonMetricsXl);
-
-    // Note: TOON library only has encoder, no decoder available
-    // So we skip TOON deserialization benchmarks
-
-    [Benchmark(Description = "JSON Deserialize - Small")]
-    [BenchmarkCategory("Deserialize", "Small")]
-    public List<Employee>? JsonDeserializeSmall() => JsonSerializer.Deserialize<List<Employee>>(_jsonEmployeesSmall, JsonOptions);
-
-    [Benchmark(Description = "JSON Deserialize - Medium")]
-    [BenchmarkCategory("Deserialize", "Medium")]
-    public List<Order>? JsonDeserializeMedium() => JsonSerializer.Deserialize<List<Order>>(_jsonOrdersMedium, JsonOptions);
-
-    [Benchmark(Description = "JSON Deserialize - Large")]
-    [BenchmarkCategory("Deserialize", "Large")]
-    public List<GitHubRepo>? JsonDeserializeLarge() => JsonSerializer.Deserialize<List<GitHubRepo>>(_jsonReposLarge, JsonOptions);
-
-    [Benchmark(Description = "JSON Deserialize - XL")]
-    [BenchmarkCategory("Deserialize", "XL")]
-    public List<MetricRecord>? JsonDeserializeXl() => JsonSerializer.Deserialize<List<MetricRecord>>(_jsonMetricsXl, JsonOptions);
+    [Benchmark(Description = "Toon.Format 1.0.0 (Official)")]
+    public string ToonFormatOfficial() => ToonFormatEncoder.Encode(_employees);
 }
 
-/// <summary>
-/// Token efficiency comparison benchmarks.
-/// </summary>
+[Config(typeof(PerfBenchmarkConfig))]
 [MemoryDiagnoser]
-public class TokenEfficiencyBenchmarks
+[RankColumn]
+public class EmployeeDeserializeBenchmarks
 {
-    private string _axonSmall = null!;
-    private string _axonMedium = null!;
-    private string _axonLarge = null!;
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
 
-    private string _toonSmall = null!;
-    private string _toonMedium = null!;
-    private string _toonLarge = null!;
+    private static readonly AxonSerializerOptions DedupOptions = new()
+    {
+        DeduplicateStrings = true,
+    };
 
-    private string _jsonSmall = null!;
-    private string _jsonMedium = null!;
-    private string _jsonLarge = null!;
+    private string _axonSg = null!;
+    private string _axonRefl = null!;
+    private string _toonNetSg = null!;
+    private string _toonNetRefl = null!;
+    private string _toonFormat = null!;
+    private string _toonDotNet = null!;
+    private string _jsonSg = null!;
+    private string _jsonRefl = null!;
 
     [GlobalSetup]
     public void Setup()
     {
-        var employees = TestDataGenerator.GenerateEmployees(100);
-        var orders = TestDataGenerator.GenerateOrders(100);
-        var repos = TestDataGenerator.GenerateRepos(500);
+        var employees = TestDataGenerator.GenerateEmployees(1000);
+        var employeesSg = TestDataGenerator.GenerateEmployeesSg(1000);
 
-        _axonSmall = AxonSerializer.Serialize(employees, nameof(Employee));
-        _axonMedium = AxonSerializer.Serialize(orders, nameof(Order));
-        _axonLarge = AxonSerializer.Serialize(repos, "Repo");
-
-        var toonSmall = new { employees = employees.Select(e => new { e.Id, e.Name, e.Email, e.Department, e.Salary, e.YearsExperience, e.Active }).ToList() };
-        var toonMedium = new { orders = orders.Select(o => new { o.OrderId, o.CustomerId, o.CustomerName, o.Total, o.Status }).ToList() };
-        var toonLarge = new { repos = repos.Select(r => new { r.Id, r.Name, r.FullName, r.Stars, r.Forks, r.Language }).ToList() };
-
-        _toonSmall = ToonEncoder.Encode(toonSmall);
-        _toonMedium = ToonEncoder.Encode(toonMedium);
-        _toonLarge = ToonEncoder.Encode(toonLarge);
-
-        var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = false };
-        _jsonSmall = JsonSerializer.Serialize(employees, jsonOptions);
-        _jsonMedium = JsonSerializer.Serialize(orders, jsonOptions);
-        _jsonLarge = JsonSerializer.Serialize(repos, jsonOptions);
+        _axonSg = AxonSerializer.Serialize(employeesSg, EmployeeSg.AxonTypeInfo);
+        _axonRefl = AxonSerializer.Serialize(employees);
+        _toonNetSg = ToonNetSerializer.Serialize(employeesSg);
+        _toonNetRefl = ToonNetSerializer.Serialize(employees);
+        _toonFormat = ToonFormatEncoder.Encode(employees);
+        _toonDotNet = ToonDotNet.Encode(employees);
+        _jsonSg = JsonSerializer.Serialize(employeesSg, PerfJsonContext.Default.ListEmployeeSg);
+        _jsonRefl = JsonSerializer.Serialize(employees, JsonOptions);
     }
 
-    /// <summary>
-    /// Prints token efficiency report (call from Program.cs manually).
-    /// </summary>
-    public void PrintTokenReport()
-    {
-        Console.WriteLine("\n" + new string('=', 80));
-        Console.WriteLine("TOKEN EFFICIENCY REPORT - AXON vs TOON vs JSON");
-        Console.WriteLine(new string('=', 80));
+    [Benchmark(Description = "AXON Parse (untyped)")]
+    public object AxonParseUntyped() => AxonParser.Parse(_axonRefl);
 
-        PrintComparison("Small Payload (100 employees)", _axonSmall, _toonSmall, _jsonSmall);
-        PrintComparison("Medium Payload (100 orders)", _axonMedium, _toonMedium, _jsonMedium);
-        PrintComparison("Large Payload (500 repos)", _axonLarge, _toonLarge, _jsonLarge);
-    }
+    [Benchmark(Description = "AXON Deserialize (SourceGen)")]
+    public IList<EmployeeSg> AxonSourceGen() => AxonSerializer.Deserialize(_axonSg, EmployeeSg.AxonTypeInfo);
 
-    private static void PrintComparison(string label, string axon, string toon, string json)
-    {
-        var axonMetrics = TokenCounter.GetMetrics(axon);
-        var toonMetrics = TokenCounter.GetMetrics(toon);
-        var jsonMetrics = TokenCounter.GetMetrics(json);
+    [Benchmark(Description = "AXON Deserialize (SG, strict)")]
+    public IList<EmployeeSg> AxonSourceGenStrict() => AxonSerializer.DeserializeFast(_axonSg, EmployeeSg.AxonTypeInfo, strict: true);
 
-        Console.WriteLine($"\n{label}");
-        Console.WriteLine(new string('-', 60));
-        Console.WriteLine($"{"Format",-15} {"Bytes",10} {"Chars",10} {"Est.Tokens",12} {"vs JSON",10}");
-        Console.WriteLine(new string('-', 60));
+    [Benchmark(Description = "AXON Deserialize (SG, dedup)")]
+    public IList<EmployeeSg> AxonSourceGenDedup() => AxonSerializer.Deserialize(_axonSg, EmployeeSg.AxonTypeInfo, DedupOptions);
 
-        var jsonTokens = jsonMetrics.EstimatedTokens;
+    [Benchmark(Description = "AXON Deserialize (Reflection)")]
+    public IList<Employee> AxonReflection() => AxonSerializer.Deserialize<Employee>(_axonRefl);
 
-        Console.WriteLine($"{"AXON",-15} {axonMetrics.Bytes,10:N0} {axonMetrics.Characters,10:N0} {axonMetrics.EstimatedTokens,12:N0} {(double)(jsonTokens - axonMetrics.EstimatedTokens) / jsonTokens * 100,9:F1}%");
-        Console.WriteLine($"{"TOON",-15} {toonMetrics.Bytes,10:N0} {toonMetrics.Characters,10:N0} {toonMetrics.EstimatedTokens,12:N0} {(double)(jsonTokens - toonMetrics.EstimatedTokens) / jsonTokens * 100,9:F1}%");
-        Console.WriteLine($"{"JSON",-15} {jsonMetrics.Bytes,10:N0} {jsonMetrics.Characters,10:N0} {jsonMetrics.EstimatedTokens,12:N0} {"baseline",10}");
-    }
+    [Benchmark(Description = "AXON DeserializeFast (Refl, strict)")]
+    public IList<Employee> AxonReflectionStrict() => AxonSerializer.DeserializeFast<Employee>(_axonRefl, strict: true);
 
-    [Benchmark(Description = "Token count: AXON Small")]
-    public int TokenCountAxonSmall() => TokenCounter.EstimateTokens(_axonSmall);
+    [Benchmark(Description = "ToonNet.Core 4.0.2 (SourceGen)")]
+    public List<EmployeeSg>? ToonNetCoreSourceGen() => ToonNetSerializer.Deserialize<List<EmployeeSg>>(_toonNetSg);
 
-    [Benchmark(Description = "Token count: TOON Small")]
-    public int TokenCountToonSmall() => TokenCounter.EstimateTokens(_toonSmall);
+    [Benchmark(Description = "ToonNet.Core 4.0.2 (Reflection)")]
+    public List<Employee>? ToonNetCoreReflection() => ToonNetSerializer.Deserialize<List<Employee>>(_toonNetRefl);
 
-    [Benchmark(Description = "Token count: JSON Small")]
-    public int TokenCountJsonSmall() => TokenCounter.EstimateTokens(_jsonSmall);
+    [Benchmark(Description = "System.Text.Json (SourceGen)")]
+    public List<EmployeeSg>? StjSourceGen() => JsonSerializer.Deserialize(_jsonSg, PerfJsonContext.Default.ListEmployeeSg);
+
+    [Benchmark(Baseline = true, Description = "System.Text.Json (Reflection)")]
+    public List<Employee>? StjReflection() => JsonSerializer.Deserialize<List<Employee>>(_jsonRefl, JsonOptions);
+
+    [Benchmark(Description = "Toon.Format 1.0.0 (Official)")]
+    public List<Employee>? ToonFormatOfficial() => ToonFormatDecoder.Decode<List<Employee>>(_toonFormat);
+
+    [Benchmark(Description = "Toon.DotNet 4.1.1")]
+    public List<Employee>? ToonDotNetDecode() => ToonDotNet.Decode<List<Employee>>(_toonDotNet);
 }
 
-/// <summary>
-/// Benchmark configuration.
-/// </summary>
-public class BenchmarkConfig : ManualConfig
+[Config(typeof(PerfBenchmarkConfig))]
+[MemoryDiagnoser]
+[RankColumn]
+public class WideRepoBenchmarks
 {
-    public BenchmarkConfig()
-    {
-        AddJob(Job.Default
-            .WithWarmupCount(3)
-            .WithIterationCount(10)
-            .WithId("Default"));
+    private List<GitHubRepo> _repos = null!;
+    private List<GitHubRepoSg> _reposSg = null!;
+    private GitHubRepoSg[] _reposSgArray = null!;
+    private string _axonSg = null!;
+    private string _axonRefl = null!;
+    private string _toonNetSg = null!;
+    private string _toonFormat = null!;
+    private string _jsonSg = null!;
 
-        SummaryStyle = SummaryStyle.Default.WithRatioStyle(RatioStyle.Trend);
+    [GlobalSetup]
+    public void Setup()
+    {
+        _repos = TestDataGenerator.GenerateRepos(500);
+        _reposSg = TestDataGenerator.GenerateReposSg(500);
+        _reposSgArray = [.. _reposSg];
+
+        _axonSg = AxonSerializer.Serialize(_reposSg, GitHubRepoSg.AxonTypeInfo);
+        _axonRefl = AxonSerializer.Serialize(_repos);
+        _toonNetSg = ToonNetSerializer.Serialize(_reposSg);
+        _toonFormat = ToonFormatEncoder.Encode(_repos);
+        _jsonSg = JsonSerializer.Serialize(_reposSg, PerfJsonContext.Default.ListGitHubRepoSg);
     }
+
+    [Benchmark(Description = "SER: AXON (SourceGen)")]
+    public string SerAxonSourceGen() => AxonSerializer.Serialize(_reposSg, GitHubRepoSg.AxonTypeInfo);
+
+    [Benchmark(Description = "SER: AXON (Reflection)")]
+    public string SerAxonReflection() => AxonSerializer.Serialize(_repos);
+
+    [Benchmark(Description = "SER: ToonNet.Core 4.0.2 (SG)")]
+    public string SerToonNetCoreSourceGen() => ToonNetSerializer.Serialize(_reposSg);
+
+    [Benchmark(Description = "SER: Cysharp ToonEncoder (SG)")]
+    public string SerCysharpSourceGen() => Axon_Performance_GitHubRepoSgTabularArrayConverter.EncodeAsTabularArray(_reposSgArray);
+
+    [Benchmark(Baseline = true, Description = "SER: System.Text.Json (SG)")]
+    public string SerStjSourceGen() => JsonSerializer.Serialize(_reposSg, PerfJsonContext.Default.ListGitHubRepoSg);
+
+    [Benchmark(Description = "DESER: AXON (SourceGen)")]
+    public IList<GitHubRepoSg> DeserAxonSourceGen() => AxonSerializer.Deserialize(_axonSg, GitHubRepoSg.AxonTypeInfo);
+
+    [Benchmark(Description = "DESER: AXON (SG, strict)")]
+    public IList<GitHubRepoSg> DeserAxonSourceGenStrict() => AxonSerializer.DeserializeFast(_axonSg, GitHubRepoSg.AxonTypeInfo, strict: true);
+
+    [Benchmark(Description = "DESER: AXON (SG, dedup)")]
+    public IList<GitHubRepoSg> DeserAxonSourceGenDedup() => AxonSerializer.Deserialize(_axonSg, GitHubRepoSg.AxonTypeInfo, new AxonSerializerOptions { DeduplicateStrings = true });
+
+    [Benchmark(Description = "DESER: AXON (Reflection)")]
+    public IList<GitHubRepo> DeserAxonReflection() => AxonSerializer.Deserialize<GitHubRepo>(_axonRefl);
+
+    [Benchmark(Description = "DESER: ToonNet.Core 4.0.2 (SG)")]
+    public List<GitHubRepoSg>? DeserToonNetCoreSourceGen() => ToonNetSerializer.Deserialize<List<GitHubRepoSg>>(_toonNetSg);
+
+    [Benchmark(Description = "DESER: System.Text.Json (SG)")]
+    public List<GitHubRepoSg>? DeserStjSourceGen() => JsonSerializer.Deserialize(_jsonSg, PerfJsonContext.Default.ListGitHubRepoSg);
+
+    [Benchmark(Description = "DESER: Toon.Format (Official)")]
+    public List<GitHubRepo>? DeserToonFormatOfficial() => ToonFormatDecoder.Decode<List<GitHubRepo>>(_toonFormat);
 }

@@ -522,4 +522,102 @@ public class AxonParserTests
         dataBlocks[0].Rows[0]["name"].Should().Be("Alice");
         dataBlocks[0].Rows[0]["value"].Should().Be("123");
     }
+
+    [Fact]
+    public void Parse_StrictMode_InvalidInteger_ThrowsException()
+    {
+        var input = """
+            `Test[1](value:I)
+            12a3
+            ~
+            """;
+
+        var act = () => AxonParser.Parse(input, strict: true);
+
+        act.Should().Throw<AxonParseException>();
+    }
+
+    [Fact]
+    public void Parse_StrictMode_IntegerOverflow_ThrowsException()
+    {
+        var input = """
+            `Test[1](value:I)
+            9223372036854775808
+            ~
+            """;
+
+        var act = () => AxonParser.Parse(input, strict: true);
+
+        act.Should().Throw<AxonParseException>();
+    }
+
+    [Fact]
+    public void Parse_StrictMode_InvalidBoolean_ThrowsException()
+    {
+        var input = """
+            `Test[1](value:B)
+            X
+            ~
+            """;
+
+        var act = () => AxonParser.Parse(input, strict: true);
+
+        act.Should().Throw<AxonParseException>();
+    }
+
+    [Fact]
+    public void Parse_StrictMode_TooManyFields_ThrowsException()
+    {
+        var input = """
+            `Test[1](first:S,second:S)
+            A|B|C
+            ~
+            """;
+
+        var act = () => AxonParser.Parse(input, strict: true);
+
+        act.Should().Throw<AxonParseException>();
+    }
+
+    [Fact]
+    public void Parse_StrictMode_TooFewFields_ThrowsException()
+    {
+        var input = """
+            `Test[1](first:S,second:S)
+            A
+            ~
+            """;
+
+        var act = () => AxonParser.Parse(input, strict: true);
+
+        act.Should().Throw<AxonParseException>();
+    }
+
+    [Fact]
+    public void Parse_StrictMode_NonNullableNull_ThrowsException()
+    {
+        var input = """
+            `Test[1](value:I)
+            _
+            ~
+            """;
+
+        var act = () => AxonParser.Parse(input, strict: true);
+
+        act.Should().Throw<AxonParseException>();
+    }
+
+    [Fact]
+    public void Parse_StrictMode_MalformedHeader_ThrowsAxonParseException()
+    {
+        var input = """
+            `Test(id:I)
+            1
+            ~
+            """;
+
+        var act = () => AxonParser.Parse(input, strict: true);
+
+        act.Should().Throw<AxonParseException>();
+    }
 }

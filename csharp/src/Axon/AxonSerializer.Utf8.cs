@@ -1,0 +1,795 @@
+using System.Buffers;
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Axon;
+
+public static partial class AxonSerializer
+{
+    /// <summary>
+    /// Deserializes UTF-8 AXON bytes from a potentially multi-segment <see cref="ReadOnlySequence{T}"/>
+    /// using an AOT-safe <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// Single-segment sequences execute with zero copies; multi-segment sequences stream via
+    /// <c>ReadOnlySequenceStream</c> on .NET 11 and later.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="utf8Axon">The UTF-8 encoded AXON byte sequence.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    public static IList<T> Deserialize<T>(
+        ReadOnlySequence<byte> utf8Axon,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions? options = null,
+        string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        if (utf8Axon.IsEmpty)
+        {
+            return [];
+        }
+
+        if (utf8Axon.IsSingleSegment)
+        {
+            return Deserialize(utf8Axon.FirstSpan, typeInfo, options, blockName);
+        }
+
+        var opts = options ?? AxonSerializerOptions.Default;
+#if NET11_0_OR_GREATER
+        if (typeInfo.SupportsNativeUtf8)
+        {
+            using var seqStream = new ReadOnlySequenceStream(utf8Axon);
+            return DeserializeUtf8StreamCore(seqStream, typeInfo, opts, blockName);
+        }
+#endif
+        var totalLen = checked((int)utf8Axon.Length);
+        var rented = ArrayPool<byte>.Shared.Rent(totalLen);
+        try
+        {
+            utf8Axon.CopyTo(rented);
+            return Deserialize(rented.AsSpan(0, totalLen), typeInfo, opts, blockName);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes UTF-8 AXON bytes from a potentially multi-segment <see cref="ReadOnlySequence{T}"/>.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="utf8Axon">The UTF-8 encoded AXON byte sequence.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static IList<T> Deserialize<T>(
+        ReadOnlySequence<byte> utf8Axon,
+        AxonSerializerOptions? options = null,
+        string? blockName = null)
+    {
+        if (utf8Axon.IsEmpty)
+        {
+            return [];
+        }
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        var typeInfo = ResolveTypeInfo<T>();
+        if (!(opts.DecomposeNested && typeInfo.HasNestedProperties))
+        {
+            return Deserialize(utf8Axon, typeInfo, opts, blockName);
+        }
+
+        var totalLen = checked((int)utf8Axon.Length);
+        var rented = ArrayPool<byte>.Shared.Rent(totalLen);
+        try
+        {
+            utf8Axon.CopyTo(rented);
+            return Deserialize<T>(rented.AsSpan(0, totalLen), opts, blockName);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes UTF-8 AXON content from a <see cref="Stream"/> using an AOT-safe <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="stream">The source UTF-8 stream.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    public static IList<T> Deserialize<T>(
+        Stream stream,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions? options = null,
+        string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        if (typeInfo.SupportsNativeUtf8)
+        {
+            return DeserializeUtf8StreamCore(stream, typeInfo, opts, blockName);
+        }
+
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        var text = reader.ReadToEnd();
+        return Deserialize(text.AsSpan(), typeInfo, opts, blockName);
+    }
+
+    /// <summary>
+    /// Asynchronously streams deserialized objects row-by-row from a UTF-8 AXON <see cref="Stream"/>
+    /// using an AOT-safe <see cref="AxonTypeInfo{T}"/> without loading the entire stream into memory.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="stream">The source UTF-8 stream.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    /// <returns>An asynchronous sequence of deserialized items.</returns>
+    [SuppressMessage("Usage", "VSTHRD200:Use \"Async\" suffix for async methods", Justification = "Matches System.Text.Json.JsonSerializer.DeserializeAsyncEnumerable naming convention.")]
+    public static IAsyncEnumerable<T> DeserializeAsyncEnumerable<T>(
+        Stream stream,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions? options = null,
+        string? blockName = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+
+        return DeserializeAsyncEnumerableCoreAsync(stream, typeInfo, options ?? AxonSerializerOptions.Default, blockName, cancellationToken);
+    }
+
+    /// <summary>
+    /// Asynchronously streams deserialized objects row-by-row from a UTF-8 AXON <see cref="Stream"/>.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="stream">The source UTF-8 stream.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    /// <returns>An asynchronous sequence of deserialized items.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [SuppressMessage("Usage", "VSTHRD200:Use \"Async\" suffix for async methods", Justification = "Matches System.Text.Json.JsonSerializer.DeserializeAsyncEnumerable naming convention.")]
+    public static IAsyncEnumerable<T> DeserializeAsyncEnumerable<T>(
+        Stream stream,
+        AxonSerializerOptions? options = null,
+        string? blockName = null,
+        CancellationToken cancellationToken = default) =>
+        DeserializeAsyncEnumerable(stream, ResolveTypeInfo<T>(), options, blockName, cancellationToken);
+
+    private static async IAsyncEnumerable<T> DeserializeAsyncEnumerableCoreAsync<T>(
+        Stream stream,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions opts,
+        string? blockName,
+        [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var strict = opts.Strict;
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 16384, leaveOpen: true);
+        using var stringCache = opts.DeduplicateStrings ? new AxonStringCache() : null;
+        char[]? scratch = null;
+        var state = new StreamBlockState();
+
+        try
+        {
+            while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+            {
+                if (!TryHandleAsyncStreamLine(line, typeInfo, blockName, strict, stringCache, ref scratch, state, out var item))
+                {
+                    continue;
+                }
+
+                yield return item;
+            }
+
+            if (state.CurrentSchema is not null)
+            {
+                ValidateStreamedBlockCount(state.CurrentSchema, state.CurrentMatched, strict, state.BlockRows);
+            }
+        }
+        finally
+        {
+            if (scratch is not null)
+            {
+                ArrayPool<char>.Shared.Return(scratch);
+            }
+        }
+    }
+
+    private static bool TryHandleAsyncStreamLine<T>(
+        string line,
+        AxonTypeInfo<T> typeInfo,
+        string? blockName,
+        bool strict,
+        AxonStringCache? stringCache,
+        ref char[]? scratch,
+        StreamBlockState state,
+        out T item)
+    {
+        item = default!;
+        var span = line.AsSpan();
+        var trimmed = span.Trim();
+        if (trimmed.IsEmpty)
+        {
+            return false;
+        }
+
+        if (state.CurrentSchema is null)
+        {
+            if (trimmed[0] == '`')
+            {
+                state.BeginBlock(AxonParser.ParseCompactHeader(trimmed, strict), typeInfo, blockName, stringCache);
+            }
+
+            return false;
+        }
+
+        if (AxonParser.IsBlockEnd(span, isLegacy: false))
+        {
+            ValidateStreamedBlockCount(state.CurrentSchema, state.CurrentMatched, strict, state.BlockRows);
+            state.EndBlock();
+            return false;
+        }
+
+        if (!state.CurrentMatched)
+        {
+            return false;
+        }
+
+        item = state.V2State is not null
+            ? AxonV2Decoder.ReadSingleStreamedRow(span, state.V2State, state.CanonicalSchema!, typeInfo, state.ColumnMap, strict, ref scratch, stringCache)
+            : ReadSingleLineForAsyncStream(span, state.CurrentSchema, typeInfo, state.ColumnMap, strict, ref scratch, stringCache);
+        state.BlockRows++;
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static byte[] SerializeFlatSpanUtf8<T>(
+        ReadOnlySpan<T> items,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions options,
+        string blockName)
+    {
+        using var buffer = new AxonUtf8Buffer(EstimateCollectionCapacity(items.Length, typeInfo.FieldCount))
+        {
+            UseHexFloat = options.UseHexFloat,
+        };
+        WriteFlatSpanUtf8(items, typeInfo, options, blockName, buffer);
+        return buffer.ToByteArray();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void WriteFlatSpanUtf8<T>(
+        ReadOnlySpan<T> items,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions options,
+        string blockName,
+        AxonUtf8Buffer buffer)
+    {
+        buffer.UseHexFloat = options.UseHexFloat;
+        var delim = (byte)options.Delimiter;
+        buffer.WriteHeader(blockName, items.Length, delim, baseDate: null, typeInfo.GetFieldsHeaderSuffixUtf8(options.PropertyNamingPolicy));
+        typeInfo.WriteRowsUtf8(buffer, items, delim);
+        buffer.WriteByte((byte)'~');
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void WriteFlatReadOnlyListUtf8<T>(
+        IReadOnlyList<T> items,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions options,
+        string blockName,
+        AxonUtf8Buffer buffer)
+    {
+        buffer.UseHexFloat = options.UseHexFloat;
+        var delim = (byte)options.Delimiter;
+        var count = items.Count;
+        buffer.WriteHeader(blockName, count, delim, baseDate: null, typeInfo.GetFieldsHeaderSuffixUtf8(options.PropertyNamingPolicy));
+        for (var i = 0; i < count; i++)
+        {
+            typeInfo.WriteRowUtf8(buffer, items[i], delim);
+            buffer.WriteByte((byte)'\n');
+        }
+
+        buffer.WriteByte((byte)'~');
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    [SkipLocalsInit]
+    private static List<T> DeserializeUtf8FlatCore<T>(
+        ReadOnlySpan<byte> utf8Input,
+        AxonTypeInfo<T> typeInfo,
+        string? blockName,
+        AxonSerializerOptions options,
+        bool firstOnly)
+    {
+        if (utf8Input.Length >= 3 && utf8Input[0] == 0xEF && utf8Input[1] == 0xBB && utf8Input[2] == 0xBF)
+        {
+            utf8Input = utf8Input[3..];
+        }
+
+        var strict = options.Strict;
+        if (strict)
+        {
+            AxonSimdRowScanner.ValidateUtf8Strict(utf8Input);
+        }
+
+        var result = new List<T>();
+        byte[]? scratch = null;
+        using var stringCache = options.DeduplicateStrings ? new AxonStringCache() : null;
+        var pos = 0;
+
+        try
+        {
+            while (pos < utf8Input.Length)
+            {
+                var trimmed = AxonSimdRowScanner.TrimAsciiWhitespace(AxonSimdRowScanner.ReadNextUtf8RawLine(utf8Input, ref pos));
+                if (trimmed.IsEmpty)
+                {
+                    continue;
+                }
+
+                if (trimmed[0] == (byte)'@')
+                {
+                    return DeserializeUtf8ViaCharFallback(utf8Input, typeInfo, blockName, options, firstOnly);
+                }
+
+                if (trimmed[0] == (byte)'`' && ReadMatchedUtf8Block(utf8Input, trimmed, ref pos, typeInfo, blockName, strict, firstOnly, result, ref scratch, stringCache))
+                {
+                    return result;
+                }
+            }
+        }
+        finally
+        {
+            if (scratch is not null)
+            {
+                ArrayPool<byte>.Shared.Return(scratch);
+            }
+        }
+
+        return result;
+    }
+
+    private static bool ReadMatchedUtf8Block<T>(
+        ReadOnlySpan<byte> utf8Input,
+        ReadOnlySpan<byte> trimmedHeader,
+        ref int pos,
+        AxonTypeInfo<T> typeInfo,
+        string? blockName,
+        bool strict,
+        bool firstOnly,
+        List<T> result,
+        ref byte[]? scratch,
+        AxonStringCache? stringCache)
+    {
+        var schema = ParseCompactHeaderUtf8(trimmedHeader, strict);
+        if (blockName is not null && !schema.Name.Equals(blockName, StringComparison.OrdinalIgnoreCase))
+        {
+            SkipUtf8BlockRows(utf8Input, ref pos);
+            return false;
+        }
+
+        if (!firstOnly && schema.ExpectedRowCount > 0)
+        {
+            var needed = result.Count + Math.Min(schema.ExpectedRowCount, 1_000_000);
+            if (result.Capacity < needed)
+            {
+                result.Capacity = needed;
+            }
+        }
+
+        stringCache?.Clear();
+        var columnMap = typeInfo.CreateColumnMap(schema);
+        var blockRows = schema.HasV2Features
+            ? ReadV2Utf8BlockRows(utf8Input, ref pos, schema, typeInfo, columnMap, strict, firstOnly, result, stringCache)
+            : typeInfo.ReadRowsUtf8(utf8Input, ref pos, schema, isLegacy: false, columnMap, strict, firstOnly, result, ref scratch, stringCache);
+
+        if (firstOnly && blockRows > 0)
+        {
+            return true;
+        }
+
+        ValidateStreamedBlockCount(schema, matched: true, strict, blockRows);
+        return false;
+    }
+
+    private static List<T> DeserializeUtf8ViaCharFallback<T>(
+        ReadOnlySpan<byte> utf8Input,
+        AxonTypeInfo<T> typeInfo,
+        string? blockName,
+        AxonSerializerOptions options,
+        bool firstOnly)
+    {
+        var charCount = Encoding.UTF8.GetCharCount(utf8Input);
+        var rented = ArrayPool<char>.Shared.Rent(charCount);
+        try
+        {
+            var written = Encoding.UTF8.GetChars(utf8Input, rented);
+            return DeserializeFlatCore(rented.AsSpan(0, written), typeInfo, blockName, options.Strict, firstOnly, options.DeduplicateStrings);
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(rented);
+        }
+    }
+
+    private static int ReadV2Utf8BlockRows<T>(
+        ReadOnlySpan<byte> utf8Input,
+        ref int pos,
+        Schema schema,
+        AxonTypeInfo<T> typeInfo,
+        int[]? columnMap,
+        bool strict,
+        bool firstOnly,
+        List<T> result,
+        AxonStringCache? stringCache)
+    {
+        var state = new AxonV2Decoder.AxonV2RowState(schema);
+        var canonicalSchema = AxonV2Decoder.CreateCanonicalSchema(schema);
+        char[]? charScratch = null;
+        var blockRows = 0;
+
+        try
+        {
+            while (AxonSimdRowScanner.TryReadNextUtf8BlockRow(utf8Input, ref pos, isLegacy: false, out var rawUtf8Line))
+            {
+                var item = ReadV2SingleUtf8Line(rawUtf8Line, state, canonicalSchema, typeInfo, columnMap, strict, ref charScratch, stringCache);
+                result.Add(item);
+                blockRows++;
+                if (firstOnly)
+                {
+                    break;
+                }
+            }
+        }
+        finally
+        {
+            if (charScratch is not null)
+            {
+                ArrayPool<char>.Shared.Return(charScratch);
+            }
+        }
+
+        return blockRows;
+    }
+
+    private static T ReadV2SingleUtf8Line<T>(
+        ReadOnlySpan<byte> rawUtf8Line,
+        AxonV2Decoder.AxonV2RowState state,
+        Schema canonicalSchema,
+        AxonTypeInfo<T> typeInfo,
+        int[]? columnMap,
+        bool strict,
+        ref char[]? charScratch,
+        AxonStringCache? stringCache)
+    {
+        if (rawUtf8Line.Length <= 512)
+        {
+            Span<char> stackChars = stackalloc char[512];
+            var written = Encoding.UTF8.GetChars(rawUtf8Line, stackChars);
+            return AxonV2Decoder.ReadSingleStreamedRow(stackChars[..written], state, canonicalSchema, typeInfo, columnMap, strict, ref charScratch, stringCache);
+        }
+
+        var rented = ArrayPool<char>.Shared.Rent(Encoding.UTF8.GetCharCount(rawUtf8Line));
+        try
+        {
+            var written = Encoding.UTF8.GetChars(rawUtf8Line, rented);
+            return AxonV2Decoder.ReadSingleStreamedRow(rented.AsSpan(0, written), state, canonicalSchema, typeInfo, columnMap, strict, ref charScratch, stringCache);
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(rented);
+        }
+    }
+
+    private static List<T> DeserializeUtf8StreamCore<T>(
+        Stream stream,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions options,
+        string? blockName)
+    {
+        var strict = options.Strict;
+        var result = new List<T>();
+        var readBuf = ArrayPool<byte>.Shared.Rent(16384);
+        byte[]? scratch = null;
+        char[]? charScratch = null;
+        using var stringCache = options.DeduplicateStrings ? new AxonStringCache() : null;
+        var buffered = 0;
+        var isFirstChunk = true;
+        var state = new StreamBlockState();
+
+        try
+        {
+            while (true)
+            {
+                EnsureStreamReadRoom(ref readBuf, buffered);
+                var bytesRead = stream.Read(readBuf, buffered, readBuf.Length - buffered);
+                buffered += bytesRead;
+                var eof = bytesRead == 0;
+                StripLeadingUtf8Bom(readBuf, ref buffered, ref isFirstChunk);
+
+                var consumed = ProcessStreamedUtf8Lines(
+                    readBuf.AsSpan(0, buffered),
+                    eof,
+                    typeInfo,
+                    blockName,
+                    strict,
+                    result,
+                    ref scratch,
+                    ref charScratch,
+                    stringCache,
+                    state);
+                CompactStreamBuffer(readBuf, ref buffered, consumed);
+                if (eof)
+                {
+                    break;
+                }
+            }
+
+            if (state.CurrentSchema is not null)
+            {
+                ValidateStreamedBlockCount(state.CurrentSchema, state.CurrentMatched, strict, state.BlockRows);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(readBuf);
+            if (scratch is not null)
+            {
+                ArrayPool<byte>.Shared.Return(scratch);
+            }
+
+            if (charScratch is not null)
+            {
+                ArrayPool<char>.Shared.Return(charScratch);
+            }
+        }
+
+        return result;
+    }
+
+    private static void EnsureStreamReadRoom(ref byte[] readBuf, int buffered)
+    {
+        if (buffered < readBuf.Length)
+        {
+            return;
+        }
+
+        var next = ArrayPool<byte>.Shared.Rent(readBuf.Length * 2);
+        Buffer.BlockCopy(readBuf, 0, next, 0, buffered);
+        ArrayPool<byte>.Shared.Return(readBuf);
+        readBuf = next;
+    }
+
+    private static void StripLeadingUtf8Bom(byte[] readBuf, ref int buffered, ref bool isFirstChunk)
+    {
+        if (isFirstChunk && buffered >= 3 && readBuf[0] == 0xEF && readBuf[1] == 0xBB && readBuf[2] == 0xBF)
+        {
+            Buffer.BlockCopy(readBuf, 3, readBuf, 0, buffered - 3);
+            buffered -= 3;
+        }
+
+        isFirstChunk = false;
+    }
+
+    private static void CompactStreamBuffer(byte[] readBuf, ref int buffered, int consumed)
+    {
+        if (consumed <= 0)
+        {
+            return;
+        }
+
+        var rem = buffered - consumed;
+        if (rem > 0)
+        {
+            Buffer.BlockCopy(readBuf, consumed, readBuf, 0, rem);
+        }
+
+        buffered = rem;
+    }
+
+    private static int ProcessStreamedUtf8Lines<T>(
+        ReadOnlySpan<byte> data,
+        bool isEof,
+        AxonTypeInfo<T> typeInfo,
+        string? blockName,
+        bool strict,
+        List<T> result,
+        ref byte[]? scratch,
+        ref char[]? charScratch,
+        AxonStringCache? stringCache,
+        StreamBlockState state)
+    {
+        var pos = 0;
+        while (pos < data.Length)
+        {
+            var remaining = data[pos..];
+            var nl = remaining.IndexOf((byte)'\n');
+            if (nl < 0)
+            {
+                if (!isEof)
+                {
+                    break;
+                }
+
+                var tailLine = remaining.Length > 0 && remaining[^1] == (byte)'\r' ? remaining[..^1] : remaining;
+                ProcessSingleStreamedUtf8Line(tailLine, typeInfo, blockName, strict, result, ref scratch, ref charScratch, stringCache, state);
+                return data.Length;
+            }
+
+            var line = nl > 0 && remaining[nl - 1] == (byte)'\r' ? remaining[..(nl - 1)] : remaining[..nl];
+            pos += nl + 1;
+            ProcessSingleStreamedUtf8Line(line, typeInfo, blockName, strict, result, ref scratch, ref charScratch, stringCache, state);
+        }
+
+        return pos;
+    }
+
+    private static void ProcessSingleStreamedUtf8Line<T>(
+        ReadOnlySpan<byte> line,
+        AxonTypeInfo<T> typeInfo,
+        string? blockName,
+        bool strict,
+        List<T> result,
+        ref byte[]? scratch,
+        ref char[]? charScratch,
+        AxonStringCache? stringCache,
+        StreamBlockState state)
+    {
+        if (strict)
+        {
+            AxonSimdRowScanner.ValidateUtf8Strict(line);
+        }
+
+        var trimmed = AxonSimdRowScanner.TrimAsciiWhitespace(line);
+        if (trimmed.IsEmpty)
+        {
+            return;
+        }
+
+        if (state.CurrentSchema is null)
+        {
+            if (trimmed[0] == (byte)'`')
+            {
+                state.BeginBlock(ParseCompactHeaderUtf8(trimmed, strict), typeInfo, blockName, stringCache);
+            }
+
+            return;
+        }
+
+        if (AxonSimdRowScanner.IsUtf8BlockEnd(line, isLegacy: false))
+        {
+            ValidateStreamedBlockCount(state.CurrentSchema, state.CurrentMatched, strict, state.BlockRows);
+            state.EndBlock();
+            return;
+        }
+
+        if (!state.CurrentMatched)
+        {
+            return;
+        }
+
+        if (state.V2State is not null)
+        {
+            result.Add(ReadV2SingleUtf8Line(line, state.V2State, state.CanonicalSchema!, typeInfo, state.ColumnMap, strict, ref charScratch, stringCache));
+            state.BlockRows++;
+            return;
+        }
+
+        var reader = new AxonUtf8RowReader(line, (byte)state.CurrentSchema.Delimiter, scratch, stringCache);
+        result.Add(typeInfo.ReadRowUtf8(ref reader, state.ColumnMap, state.CurrentSchema, strict));
+        scratch = reader.ScratchBuffer;
+        state.BlockRows++;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static T ReadSingleLineForAsyncStream<T>(
+        ReadOnlySpan<char> line,
+        Schema schema,
+        AxonTypeInfo<T> typeInfo,
+        int[]? columnMap,
+        bool strict,
+        ref char[]? scratch,
+        AxonStringCache? stringCache)
+    {
+        var reader = new AxonRowReader(line, schema.Delimiter, scratch, stringCache);
+        var item = typeInfo.ReadRow(ref reader, columnMap, schema, strict);
+        scratch = reader.ScratchBuffer;
+        return item;
+    }
+
+    private static void ValidateStreamedBlockCount(Schema schema, bool matched, bool strict, int blockRows)
+    {
+        if (matched && strict && schema.ExpectedRowCount >= 0 && blockRows != schema.ExpectedRowCount)
+        {
+            throw new AxonParseException(
+                $"Row count mismatch for '{schema.Name}': declared {schema.ExpectedRowCount}, actual {blockRows}.");
+        }
+    }
+
+    private static Schema ParseCompactHeaderUtf8(ReadOnlySpan<byte> trimmedHeader, bool strict)
+    {
+        if (trimmedHeader.Length <= 512)
+        {
+            Span<char> stackChars = stackalloc char[512];
+            var written = Encoding.UTF8.GetChars(trimmedHeader, stackChars);
+            return AxonParser.ParseCompactHeader(stackChars[..written], strict);
+        }
+
+        var rented = ArrayPool<char>.Shared.Rent(Encoding.UTF8.GetCharCount(trimmedHeader));
+        try
+        {
+            var written = Encoding.UTF8.GetChars(trimmedHeader, rented);
+            return AxonParser.ParseCompactHeader(rented.AsSpan(0, written), strict);
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(rented);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void SkipUtf8BlockRows(ReadOnlySpan<byte> input, ref int pos)
+    {
+        var len = input.Length;
+        while (pos < len)
+        {
+            var rawLine = AxonSimdRowScanner.ReadNextUtf8RawLine(input, ref pos);
+            if (!rawLine.IsEmpty && AxonSimdRowScanner.IsUtf8BlockEnd(rawLine, isLegacy: false))
+            {
+                return;
+            }
+        }
+    }
+
+    private sealed class StreamBlockState
+    {
+        public Schema? CurrentSchema { get; set; }
+
+        public int[]? ColumnMap { get; set; }
+
+        public bool CurrentMatched { get; set; }
+
+        public int BlockRows { get; set; }
+
+        public AxonV2Decoder.AxonV2RowState? V2State { get; set; }
+
+        public Schema? CanonicalSchema { get; set; }
+
+        public void BeginBlock<T>(Schema schema, AxonTypeInfo<T> typeInfo, string? blockName, AxonStringCache? stringCache)
+        {
+            CurrentSchema = schema;
+            CurrentMatched = blockName is null || schema.Name.Equals(blockName, StringComparison.OrdinalIgnoreCase);
+            ColumnMap = CurrentMatched ? typeInfo.CreateColumnMap(schema) : null;
+            V2State = CurrentMatched && schema.HasV2Features ? new AxonV2Decoder.AxonV2RowState(schema) : null;
+            CanonicalSchema = V2State is not null ? AxonV2Decoder.CreateCanonicalSchema(schema) : null;
+            stringCache?.Clear();
+            BlockRows = 0;
+        }
+
+        public void EndBlock()
+        {
+            CurrentSchema = null;
+            ColumnMap = null;
+            V2State = null;
+            CanonicalSchema = null;
+            CurrentMatched = false;
+            BlockRows = 0;
+        }
+    }
+}

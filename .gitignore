@@ -35,6 +35,7 @@ Thumbs.db
 *.csproj.user
 packages/
 .vs/
+BenchmarkDotNet.Artifacts/
 
 # Java
 *.jar
@@ -63,3 +64,10 @@ yarn.lock
 *.log
 
 .sarif/
+
+# Code coverage output
+*.coverage
+*.coveragexml
+coverage.xml
+coverage-report/
+coverage-intermediate/

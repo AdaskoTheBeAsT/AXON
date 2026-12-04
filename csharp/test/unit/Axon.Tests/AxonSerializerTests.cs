@@ -27,6 +27,45 @@ public class AxonSerializerTests
     }
 
     [Fact]
+    public void DeserializeFast_SimpleObject_ReturnsCorrectValues()
+    {
+        var axon = """
+            `User[2](Id:I,Name:S,Active:B)
+            1|Alice|1
+            2|Bob|0
+            ~
+            """;
+
+        var users = AxonSerializer.DeserializeFast<TestUser>(axon);
+
+        users.Should().HaveCount(2);
+        users[0].Id.Should().Be(1);
+        users[0].Name.Should().Be("Alice");
+        users[0].Active.Should().BeTrue();
+        users[1].Id.Should().Be(2);
+        users[1].Name.Should().Be("Bob");
+        users[1].Active.Should().BeFalse();
+    }
+
+    [Fact]
+    public void DeserializeFast_WithBlockName_ReturnsOnlyMatchingBlock()
+    {
+        var axon = """
+            `User[1](Id:I,Name:S)
+            1|Alice
+            ~
+            `Order[1](Id:I,Total:F)
+            100|99.99
+            ~
+            """;
+
+        var users = AxonSerializer.DeserializeFast<TestUser>(axon, "User");
+
+        users.Should().ContainSingle();
+        users[0].Name.Should().Be("Alice");
+    }
+
+    [Fact]
     public void Deserialize_WithBlockName_ReturnsOnlyMatchingBlock()
     {
         var axon = """
@@ -94,7 +133,7 @@ public class AxonSerializerTests
         var user = AxonSerializer.DeserializeOne<TestUser>(axon);
 
         user.Should().NotBeNull();
-        user!.Id.Should().Be(1);
+        user.Id.Should().Be(1);
         user.Name.Should().Be("Alice");
     }
 
@@ -192,6 +231,62 @@ public class AxonSerializerTests
         var results = AxonSerializer.Deserialize<TestUser>(axon, "NonExistent");
 
         results.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Deserialize_StrictMode_LongToIntOverflow_ThrowsException()
+    {
+        var axon = """
+            `Data[1](Id:I,Count:I)
+            2147483648|1
+            ~
+            """;
+
+        var act = () => AxonSerializer.Deserialize<TestWithInt>(axon, strict: true);
+
+        act.Should().Throw<AxonParseException>();
+    }
+
+    [Fact]
+    public void Deserialize_StrictMode_NullForNonNullableProperty_ThrowsException()
+    {
+        var axon = """
+            `Data[1](Id:I,Count:I)
+            _|1
+            ~
+            """;
+
+        var act = () => AxonSerializer.Deserialize<TestWithInt>(axon, strict: true);
+
+        act.Should().Throw<AxonParseException>();
+    }
+
+    [Fact]
+    public void DeserializeFast_StrictMode_LongToIntOverflow_ThrowsException()
+    {
+        var axon = """
+            `Data[1](Id:I,Count:I)
+            2147483648|1
+            ~
+            """;
+
+        var act = () => AxonSerializer.DeserializeFast<TestWithInt>(axon, strict: true);
+
+        act.Should().Throw<AxonParseException>();
+    }
+
+    [Fact]
+    public void DeserializeFast_StrictMode_NullForNonNullableProperty_ThrowsException()
+    {
+        var axon = """
+            `Data[1](Id:I,Count:I)
+            _|1
+            ~
+            """;
+
+        var act = () => AxonSerializer.DeserializeFast<TestWithInt>(axon, strict: true);
+
+        act.Should().Throw<AxonParseException>();
     }
 
     public class TestUser

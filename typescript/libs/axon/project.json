@@ -1,0 +1,20 @@
+{
+  "name": "@adaskothebeast/axon",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/axon/src",
+  "projectType": "library",
+  "tags": [],
+  "targets": {
+    "build": {
+      "executor": "@nx/esbuild:esbuild",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "libs/axon/dist",
+        "main": "libs/axon/src/index.ts",
+        "tsConfig": "libs/axon/tsconfig.lib.json",
+        "format": ["esm"],
+        "declarationRootDir": "libs/axon/src"
+      }
+    }
+  }
+}

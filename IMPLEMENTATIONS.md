@@ -6,11 +6,11 @@ Reference implementations of AXON parsers across multiple languages.
 
 | Language | Version | Directory | Status |
 |----------|---------|-----------|--------|
-| **C#** | .NET 10 | [`/csharp`](./csharp) | ✅ Complete |
+| **C#** | .NET 10 / 11 (AXON v2.0) | [`/csharp`](./csharp) | ✅ Complete |
 | **TypeScript** | Node 24 | [`/typescript`](./typescript) | ✅ Complete |
 | **Java** | Java 21 | [`/java`](./java) | ✅ Complete |
 | **Go** | Go 1.23 | [`/go`](./go) | ✅ Complete |
-| **Rust** | Rust 1.70+ | [`/rust`](./rust) | ✅ Complete |
+| **Rust** | Rust 1.85+ / Ed. 2024 (AXON v2.0) | [`/rust`](./rust) | ✅ Complete |
 | **C++** | C++17 | [`/cpp`](./cpp) | ✅ Complete |
 
 ## Quick Start
@@ -42,10 +42,12 @@ cd go
 go run example/main.go
 ```
 
-### Rust (Rust 1.70+)
+### Rust (Rust 1.85+ / Edition 2024 — AXON v2.0)
 ```bash
 cd rust
-cargo run --bin example
+cargo run --release --bin example
+cargo test --release --all-features
+cargo bench --bench axon_benchmarks
 ```
 
 ### C++ (C++17)

@@ -1,150 +1,601 @@
-#pragma warning disable CC0001 // Use var - cannot use var with stackalloc
-#pragma warning disable CC0004 // Empty catch block - intentional for conversion errors
-
 using System.Buffers;
 using System.Collections;
-using System.Collections.Frozen;
-using System.Globalization;
-using System.Reflection;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Axon;
 
 /// <summary>
-/// Ultra-fast AXON serializer optimized for .NET 10 with minimal allocations.
+/// High-performance AXON serializer and deserializer supporting compile-time source generation,
+/// compiled zero-boxing reflection codecs, relational decomposition, time-series encoding,
+/// Span/UTF-8 buffers, and async streams.
 /// </summary>
-public static class AxonSerializer
+public static partial class AxonSerializer
 {
-    private static readonly Lock TypeCacheLock = new();
-    private static readonly Dictionary<Type, TypeMeta> TypeCache = new(64);
-    private static readonly SearchValues<char> EscapeChars = SearchValues.Create("|\\'\n\r\t\"");
+    private const string ReflectionWarning = "Reflection-based AXON serialization requires unreferenced code. Use an AxonTypeInfo<T> generated via [AxonSerializable] for AOT/trimming compatibility.";
+    private const string DynamicCodeWarning = "Reflection-based AXON serialization compiles expression trees. Use an AxonTypeInfo<T> generated via [AxonSerializable] for AOT compatibility.";
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
-    public static string Serialize<T>(T value, string? name = null)
+    private interface IAnyValueWriter<in T>
     {
+        void Write(T value, string? name, AxonSerializerOptions options, AxonCharBuffer buffer);
+    }
+
+    /// <summary>
+    /// Serializes a read-only list of items (including <see cref="List{T}"/> and arrays) to an AXON string using default options.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The items to serialize.</param>
+    /// <param name="name">Optional schema/block name (defaults to <typeparamref name="T"/> name).</param>
+    /// <returns>The serialized AXON text, or an empty string if <paramref name="items"/> is <c>null</c>.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static string Serialize<T>(IReadOnlyList<T>? items, string? name = null) =>
+        items is null ? string.Empty : SerializeReadOnlyListCore(items, ResolveTypeInfo<T>(), AxonSerializerOptions.Default, name);
+
+    /// <summary>
+    /// Serializes a read-only list of items to an AXON string using the specified options.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The items to serialize.</param>
+    /// <param name="options">Serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <returns>The serialized AXON text, or an empty string if <paramref name="items"/> is <c>null</c>.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static string Serialize<T>(IReadOnlyList<T>? items, AxonSerializerOptions options, string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return items is null ? string.Empty : SerializeReadOnlyListCore(items, ResolveTypeInfo<T>(), options, name);
+    }
+
+    /// <summary>
+    /// Serializes a span of items to an AXON string.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The items span to serialize.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <returns>The serialized AXON text.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static string Serialize<T>(ReadOnlySpan<T> items, AxonSerializerOptions? options = null, string? name = null) =>
+        SerializeSpanCore(items, ResolveTypeInfo<T>(), options ?? AxonSerializerOptions.Default, name);
+
+    /// <summary>
+    /// Serializes a single value or collection to an AXON string using default options.
+    /// </summary>
+    /// <typeparam name="T">The value or collection type.</typeparam>
+    /// <param name="value">The value or collection to serialize.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <returns>The serialized AXON text, or an empty string if <paramref name="value"/> is <c>null</c>.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static string Serialize<T>(T value, string? name = null) =>
+        Serialize(value, AxonSerializerOptions.Default, name);
+
+    /// <summary>
+    /// Serializes a single value or collection to an AXON string using the specified options.
+    /// </summary>
+    /// <typeparam name="T">The value or collection type.</typeparam>
+    /// <param name="value">The value or collection to serialize.</param>
+    /// <param name="options">Serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <returns>The serialized AXON text, or an empty string if <paramref name="value"/> is <c>null</c>.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static string Serialize<T>(T value, AxonSerializerOptions options, string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
         if (value is null)
         {
             return string.Empty;
         }
 
-        var sb = new StringBuilder(4096);
-        SerializeCore(value, name ?? typeof(T).Name, sb);
-        sb.Append('~');
-        return sb.ToString();
+        using var buffer = new AxonCharBuffer(EstimateSingleCapacity(value));
+        WriteAnyValue(value, name, options, buffer);
+        return buffer.ToString();
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
-    public static void SerializeTo<T>(T value, StringBuilder sb, string? name = null)
+    /// <summary>
+    /// Serializes a sequence of items using an AOT-safe <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The items to serialize.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <returns>The serialized AXON text.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    public static string Serialize<T>(IEnumerable<T>? items, AxonTypeInfo<T> typeInfo, AxonSerializerOptions? options = null, string? name = null)
     {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        if (items is null)
+        {
+            return string.Empty;
+        }
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        if (items is List<T> list)
+        {
+            return SerializeFlatSpan(CollectionsMarshal.AsSpan(list), typeInfo, opts, name);
+        }
+
+        if (items is T[] array)
+        {
+            return SerializeFlatSpan(array.AsSpan(), typeInfo, opts, name);
+        }
+
+        var materialized = items as IReadOnlyList<T> ?? [.. items];
+        var capacity = EstimateCollectionCapacity(materialized.Count, typeInfo.FieldCount);
+        using var buffer = new AxonCharBuffer(capacity);
+        WriteFlatReadOnlyList(materialized, typeInfo, opts, name ?? typeInfo.DefaultName, buffer);
+        return buffer.ToString();
+    }
+
+    /// <summary>
+    /// Serializes a single object using an AOT-safe <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The object type.</typeparam>
+    /// <param name="value">The object to serialize.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <returns>The serialized AXON text.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static string Serialize<T>(T value, AxonTypeInfo<T> typeInfo, AxonSerializerOptions? options = null, string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        if (value is null)
+        {
+            return string.Empty;
+        }
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        using var buffer = new AxonCharBuffer(256) { UseHexFloat = opts.UseHexFloat };
+        var delim = (char)opts.Delimiter;
+        buffer.WriteHeader(name ?? typeInfo.DefaultName, 1, delim, baseDate: null, typeInfo.GetFieldsHeaderSuffix(opts.PropertyNamingPolicy));
+        typeInfo.WriteRow(buffer, value, delim);
+        buffer.WriteChar('\n');
+        buffer.WriteChar('~');
+        return buffer.ToString();
+    }
+
+    /// <summary>
+    /// Serializes a value or collection as UTF-8 into a <see cref="Stream"/>.
+    /// </summary>
+    /// <typeparam name="T">The value or collection type.</typeparam>
+    /// <param name="stream">The destination stream.</param>
+    /// <param name="value">The value or collection to serialize.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static void Serialize<T>(Stream stream, T value, AxonSerializerOptions? options = null, string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
         if (value is null)
         {
             return;
         }
 
-        SerializeCore(value, name ?? typeof(T).Name, sb);
-        sb.Append('~');
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
-    public static string SerializeTimeSeries<T>(IEnumerable<T> items, string? name = null, DateTime? baseDate = null)
-    {
-        var list = items as IList<T> ?? [.. items];
-        if (list.Count == 0)
+        using var buffer = new AxonCharBuffer(EstimateSingleCapacity(value));
+        WriteAnyValue(value, name, options ?? AxonSerializerOptions.Default, buffer);
+        var span = buffer.WrittenSpan;
+        var byteCount = Encoding.UTF8.GetByteCount(span);
+        var rented = ArrayPool<byte>.Shared.Rent(byteCount);
+        try
         {
-            return string.Empty;
+            var written = Encoding.UTF8.GetBytes(span, rented);
+            stream.Write(rented, 0, written);
         }
-
-        var sb = new StringBuilder(list.Count * 32);
-        var meta = GetMeta(typeof(T));
-        var tsField = Array.Find(meta.Fields, f => f.Code == 'T');
-
-        DateTime effectiveBase;
-        if (baseDate.HasValue)
+        finally
         {
-            effectiveBase = baseDate.Value;
+            ArrayPool<byte>.Shared.Return(rented);
         }
-        else if (tsField is not null && list[0] is not null)
-        {
-            var v = tsField.Get(list[0]!);
-            effectiveBase = v switch
-            {
-                DateTime dt => dt.Date,
-                DateTimeOffset dto => dto.UtcDateTime.Date,
-                _ => DateTime.UtcNow.Date,
-            };
-        }
-        else
-        {
-            effectiveBase = DateTime.UtcNow.Date;
-        }
-
-        WriteHeader(sb, name ?? typeof(T).Name, list.Count, meta, effectiveBase);
-
-        foreach (var item in list)
-        {
-            WriteTimeSeriesRow(sb, item, meta, tsField, effectiveBase);
-        }
-
-        sb.Append('~');
-        return sb.ToString();
     }
 
     /// <summary>
-    /// Deserializes AXON data to a list of strongly-typed objects.
+    /// Asynchronously serializes a value or collection as UTF-8 into a <see cref="Stream"/>.
     /// </summary>
-    public static IList<T> Deserialize<T>(string axon)
-        where T : new()
+    /// <typeparam name="T">The value or collection type.</typeparam>
+    /// <param name="stream">The destination stream.</param>
+    /// <param name="value">The value or collection to serialize.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    /// <returns>A task representing the asynchronous write operation.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static async ValueTask SerializeAsync<T>(
+        Stream stream,
+        T value,
+        AxonSerializerOptions? options = null,
+        string? name = null,
+        CancellationToken cancellationToken = default)
     {
-        var (_, blocks) = AxonParser.Parse(axon);
-        var totalCount = blocks.Sum(b => b.Count);
-        var result = new List<T>(totalCount);
-
-        foreach (var block in blocks)
+        ArgumentNullException.ThrowIfNull(stream);
+        if (value is null)
         {
-            foreach (var row in block.Rows)
+            return;
+        }
+
+        byte[] rented;
+        int written;
+        using (var buffer = new AxonCharBuffer(EstimateSingleCapacity(value)))
+        {
+            WriteAnyValue(value, name, options ?? AxonSerializerOptions.Default, buffer);
+            var span = buffer.WrittenSpan;
+            var byteCount = Encoding.UTF8.GetByteCount(span);
+            rented = ArrayPool<byte>.Shared.Rent(byteCount);
+            written = Encoding.UTF8.GetBytes(span, rented);
+        }
+
+        try
+        {
+            await stream.WriteAsync(rented.AsMemory(0, written), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    /// <summary>
+    /// Appends serialized AXON output into an existing <see cref="StringBuilder"/>.
+    /// </summary>
+    /// <typeparam name="T">The value or collection type.</typeparam>
+    /// <param name="value">The value or collection to serialize.</param>
+    /// <param name="sb">The destination <see cref="StringBuilder"/>.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void SerializeTo<T>(T value, StringBuilder sb, string? name = null) =>
+        SerializeTo(value, sb, AxonSerializerOptions.Default, name);
+
+    /// <summary>
+    /// Appends serialized AXON output into an existing <see cref="StringBuilder"/> using the specified options.
+    /// </summary>
+    /// <typeparam name="T">The value or collection type.</typeparam>
+    /// <param name="value">The value or collection to serialize.</param>
+    /// <param name="sb">The destination <see cref="StringBuilder"/>.</param>
+    /// <param name="options">Serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static void SerializeTo<T>(T value, StringBuilder sb, AxonSerializerOptions options, string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(sb);
+        ArgumentNullException.ThrowIfNull(options);
+        if (value is null)
+        {
+            return;
+        }
+
+        using var buffer = new AxonCharBuffer(EstimateSingleCapacity(value));
+        WriteAnyValue(value, name, options, buffer);
+        buffer.CopyTo(sb);
+    }
+
+    /// <summary>
+    /// Writes UTF-8 encoded AXON output into an <see cref="IBufferWriter{T}"/>.
+    /// </summary>
+    /// <typeparam name="T">The value or collection type.</typeparam>
+    /// <param name="value">The value or collection to serialize.</param>
+    /// <param name="writer">The destination UTF-8 buffer writer.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static void SerializeTo<T>(T value, IBufferWriter<byte> writer, AxonSerializerOptions? options = null, string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        if (value is null)
+        {
+            return;
+        }
+
+        using var buffer = new AxonCharBuffer(EstimateSingleCapacity(value));
+        WriteAnyValue(value, name, options ?? AxonSerializerOptions.Default, buffer);
+        buffer.CopyToUtf8(writer);
+    }
+
+    /// <summary>
+    /// Writes UTF-8 encoded AXON output for a sequence into an <see cref="IBufferWriter{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The items to serialize.</param>
+    /// <param name="writer">The destination UTF-8 buffer writer.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    public static void SerializeTo<T>(IEnumerable<T>? items, IBufferWriter<byte> writer, AxonTypeInfo<T> typeInfo, AxonSerializerOptions? options = null, string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        if (items is null)
+        {
+            return;
+        }
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        var blockName = name ?? typeInfo.DefaultName;
+
+        if (typeInfo.SupportsNativeUtf8 && !opts.HasV2CompactFeatures)
+        {
+            if (items is List<T> listUtf8)
             {
-                result.Add(MapToObject<T>(row, block.Schema));
+                var span = CollectionsMarshal.AsSpan(listUtf8);
+                using var utf8Buf = new AxonUtf8Buffer(EstimateCollectionCapacity(span.Length, typeInfo.FieldCount));
+                WriteFlatSpanUtf8(span, typeInfo, opts, blockName, utf8Buf);
+                utf8Buf.CopyTo(writer);
+                return;
             }
+
+            if (items is T[] arrayUtf8)
+            {
+                using var utf8Buf = new AxonUtf8Buffer(EstimateCollectionCapacity(arrayUtf8.Length, typeInfo.FieldCount));
+                WriteFlatSpanUtf8(arrayUtf8.AsSpan(), typeInfo, opts, blockName, utf8Buf);
+                utf8Buf.CopyTo(writer);
+                return;
+            }
+
+            var matUtf8 = items as IReadOnlyList<T> ?? [.. items];
+            using var utf8ListBuf = new AxonUtf8Buffer(EstimateCollectionCapacity(matUtf8.Count, typeInfo.FieldCount));
+            WriteFlatReadOnlyListUtf8(matUtf8, typeInfo, opts, blockName, utf8ListBuf);
+            utf8ListBuf.CopyTo(writer);
+            return;
         }
 
-        return result;
+        if (items is List<T> list)
+        {
+            var span = CollectionsMarshal.AsSpan(list);
+            using var buffer = new AxonCharBuffer(EstimateCollectionCapacity(span.Length, typeInfo.FieldCount));
+            WriteFlatSpan(span, typeInfo, opts, blockName, buffer);
+            buffer.CopyToUtf8(writer);
+            return;
+        }
+
+        var materialized = items as IReadOnlyList<T> ?? [.. items];
+        using var buf = new AxonCharBuffer(EstimateCollectionCapacity(materialized.Count, typeInfo.FieldCount));
+        WriteFlatReadOnlyList(materialized, typeInfo, opts, blockName, buf);
+        buf.CopyToUtf8(writer);
     }
 
     /// <summary>
-    /// Deserializes a specific named block from AXON data.
+    /// Serializes a value or collection directly to a UTF-8 byte array.
     /// </summary>
-    public static IList<T> Deserialize<T>(string axon, string blockName)
-        where T : new()
+    /// <typeparam name="T">The value or collection type.</typeparam>
+    /// <param name="value">The value or collection to serialize.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <returns>The UTF-8 encoded AXON bytes.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static byte[] SerializeToUtf8Bytes<T>(T value, AxonSerializerOptions? options = null, string? name = null)
     {
-        var (_, blocks) = AxonParser.Parse(axon);
-        var block = blocks.FirstOrDefault(b => b.SchemaName.Equals(blockName, StringComparison.OrdinalIgnoreCase));
-
-        if (block is null)
+        if (value is null)
         {
             return [];
         }
 
-        var result = new List<T>(block.Count);
-        foreach (var row in block.Rows)
-        {
-            result.Add(MapToObject<T>(row, block.Schema));
-        }
-
-        return result;
+        using var buffer = new AxonCharBuffer(EstimateSingleCapacity(value));
+        WriteAnyValue(value, name, options ?? AxonSerializerOptions.Default, buffer);
+        return buffer.ToUtf8Bytes();
     }
 
     /// <summary>
-    /// Deserializes AXON data using a custom mapping function.
+    /// Serializes a sequence of items directly to a UTF-8 byte array without reflection.
     /// </summary>
-    public static IList<T> Deserialize<T>(string axon, Func<DataBlock.Row, T> mapper)
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The items to serialize.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <returns>The UTF-8 encoded AXON bytes.</returns>
+    public static byte[] SerializeToUtf8Bytes<T>(IEnumerable<T>? items, AxonTypeInfo<T> typeInfo, AxonSerializerOptions? options = null, string? name = null)
     {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        if (items is null)
+        {
+            return [];
+        }
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        var blockName = name ?? typeInfo.DefaultName;
+
+        if (typeInfo.SupportsNativeUtf8 && !opts.HasV2CompactFeatures)
+        {
+            if (items is List<T> listUtf8)
+            {
+                return SerializeFlatSpanUtf8(CollectionsMarshal.AsSpan(listUtf8), typeInfo, opts, blockName);
+            }
+
+            if (items is T[] arrayUtf8)
+            {
+                return SerializeFlatSpanUtf8(arrayUtf8.AsSpan(), typeInfo, opts, blockName);
+            }
+
+            var matUtf8 = items as IReadOnlyList<T> ?? [.. items];
+            using var utf8Buf = new AxonUtf8Buffer(EstimateCollectionCapacity(matUtf8.Count, typeInfo.FieldCount));
+            WriteFlatReadOnlyListUtf8(matUtf8, typeInfo, opts, blockName, utf8Buf);
+            return utf8Buf.ToByteArray();
+        }
+
+        if (items is List<T> list)
+        {
+            var span = CollectionsMarshal.AsSpan(list);
+            using var buffer = new AxonCharBuffer(EstimateCollectionCapacity(span.Length, typeInfo.FieldCount));
+            WriteFlatSpan(span, typeInfo, opts, blockName, buffer);
+            return buffer.ToUtf8Bytes();
+        }
+
+        var materialized = items as IReadOnlyList<T> ?? [.. items];
+        using var buf = new AxonCharBuffer(EstimateCollectionCapacity(materialized.Count, typeInfo.FieldCount));
+        WriteFlatReadOnlyList(materialized, typeInfo, opts, blockName, buf);
+        return buf.ToUtf8Bytes();
+    }
+
+    /// <summary>
+    /// Serializes a contiguous span of items directly to a UTF-8 byte array without reflection.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The span of items to serialize.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <returns>The UTF-8 encoded AXON bytes.</returns>
+    public static byte[] SerializeToUtf8Bytes<T>(
+        ReadOnlySpan<T> items,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions? options = null,
+        string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        var blockName = name ?? typeInfo.DefaultName;
+        using var utf8Buf = new AxonUtf8Buffer(EstimateCollectionCapacity(items.Length, typeInfo.FieldCount));
+        WriteFlatSpanToUtf8Buffer(items, typeInfo, opts, blockName, utf8Buf);
+        return utf8Buf.ToByteArray();
+    }
+
+    /// <summary>
+    /// Serializes a time-series sequence with compact lossless relative timestamps (<c>@yyMMdd</c>) and compact numeric formatting.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The items to serialize.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <param name="baseDate">Optional base date (defaults to the first item's date).</param>
+    /// <returns>The lossless time-series AXON text.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static string SerializeTimeSeries<T>(IEnumerable<T> items, string? name = null, DateTime? baseDate = null) =>
+        SerializeTimeSeries(items, AxonSerializerOptions.Default, name, baseDate);
+
+    /// <summary>
+    /// Serializes a time-series sequence with the specified options, compact lossless relative timestamps, and compact numeric formatting.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The items to serialize.</param>
+    /// <param name="options">Serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <param name="baseDate">Optional base date (defaults to the first item's date).</param>
+    /// <returns>The lossless time-series AXON text.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static string SerializeTimeSeries<T>(IEnumerable<T> items, AxonSerializerOptions options, string? name = null, DateTime? baseDate = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(options);
+        return SerializeTimeSeriesCore(items, ResolveTypeInfo<T>(), options, name, baseDate);
+    }
+
+    /// <summary>
+    /// Serializes a time-series sequence using an AOT-safe <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The items to serialize.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    /// <param name="baseDate">Optional base date.</param>
+    /// <returns>The lossless time-series AXON text.</returns>
+    public static string SerializeTimeSeries<T>(
+        IEnumerable<T> items,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions? options = null,
+        string? name = null,
+        DateTime? baseDate = null)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        return SerializeTimeSeriesCore(items, typeInfo, options ?? AxonSerializerOptions.Default, name, baseDate);
+    }
+
+    /// <summary>
+    /// Deserializes AXON text into a list of strongly-typed objects.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input string.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static IList<T> Deserialize<T>(string axon, bool strict = false)
+    {
+        ArgumentNullException.ThrowIfNull(axon);
+        var opts = strict ? new AxonSerializerOptions { Strict = true } : AxonSerializerOptions.Default;
+        return DeserializeInternal<T>(axon.AsSpan(), blockName: null, opts);
+    }
+
+    /// <summary>
+    /// Deserializes AXON text into a list of strongly-typed objects using the specified options.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input string.</param>
+    /// <param name="options">Deserialization options.</param>
+    /// <param name="blockName">Optional specific block name to deserialize.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static IList<T> Deserialize<T>(string axon, AxonSerializerOptions options, string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(axon);
+        ArgumentNullException.ThrowIfNull(options);
+        return DeserializeInternal<T>(axon.AsSpan(), blockName, options);
+    }
+
+    /// <summary>
+    /// Deserializes a specific named block from AXON text.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input string.</param>
+    /// <param name="blockName">The name of the block to deserialize.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The list of deserialized objects from the matching block.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static IList<T> Deserialize<T>(string axon, string blockName, bool strict = false)
+    {
+        ArgumentNullException.ThrowIfNull(axon);
+        ArgumentException.ThrowIfNullOrWhiteSpace(blockName);
+        var opts = strict ? new AxonSerializerOptions { Strict = true } : AxonSerializerOptions.Default;
+        return DeserializeInternal<T>(axon.AsSpan(), blockName, opts);
+    }
+
+    /// <summary>
+    /// Deserializes AXON data using a custom row mapper.
+    /// </summary>
+    /// <typeparam name="T">The mapped result type.</typeparam>
+    /// <param name="axon">The AXON input string.</param>
+    /// <param name="mapper">The mapping function invoked for each row.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The mapped objects.</returns>
+    public static IList<T> Deserialize<T>(string axon, Func<DataBlock.Row, T> mapper, bool strict = false)
+    {
+        ArgumentNullException.ThrowIfNull(axon);
         ArgumentNullException.ThrowIfNull(mapper);
 
-        var (_, blocks) = AxonParser.Parse(axon);
-        var totalCount = blocks.Sum(b => b.Count);
-        var result = new List<T>(totalCount);
+        var (_, blocks) = AxonParser.Parse(axon, strict);
+        var totalCount = 0;
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            totalCount += blocks[i].Count;
+        }
 
+        var result = new List<T>(totalCount);
         foreach (var block in blocks)
         {
             foreach (var row in block.Rows)
@@ -157,14 +608,216 @@ public static class AxonSerializer
     }
 
     /// <summary>
-    /// Deserializes AXON data to a list of dictionaries (dynamic deserialization).
+    /// Deserializes AXON text from a character span.
     /// </summary>
-    public static IList<Dictionary<string, object?>> DeserializeDynamic(string axon)
-    {
-        var (_, blocks) = AxonParser.Parse(axon);
-        var totalCount = blocks.Sum(b => b.Count);
-        var result = new List<Dictionary<string, object?>>(totalCount);
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input character span.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static IList<T> Deserialize<T>(ReadOnlySpan<char> axon, AxonSerializerOptions? options = null) =>
+        DeserializeInternal<T>(axon, blockName: null, options ?? AxonSerializerOptions.Default);
 
+    /// <summary>
+    /// Deserializes a named block from a character span.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input character span.</param>
+    /// <param name="blockName">The block name to deserialize.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static IList<T> Deserialize<T>(ReadOnlySpan<char> axon, string blockName, AxonSerializerOptions? options = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(blockName);
+        return DeserializeInternal<T>(axon, blockName, options ?? AxonSerializerOptions.Default);
+    }
+
+    /// <summary>
+    /// Deserializes AXON text using an AOT-safe <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input string.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    public static IList<T> Deserialize<T>(string axon, AxonTypeInfo<T> typeInfo, AxonSerializerOptions? options = null, string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(axon);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        return DeserializeFlatCore(axon.AsSpan(), typeInfo, blockName, options?.Strict ?? false, firstOnly: false, options?.DeduplicateStrings ?? false);
+    }
+
+    /// <summary>
+    /// Deserializes AXON text using an AOT-safe <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input character span.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    public static IList<T> Deserialize<T>(ReadOnlySpan<char> axon, AxonTypeInfo<T> typeInfo, AxonSerializerOptions? options = null, string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        return DeserializeFlatCore(axon, typeInfo, blockName, options?.Strict ?? false, firstOnly: false, options?.DeduplicateStrings ?? false);
+    }
+
+    /// <summary>
+    /// Deserializes UTF-8 encoded AXON bytes.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="utf8Axon">The UTF-8 encoded AXON bytes.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static IList<T> Deserialize<T>(ReadOnlySpan<byte> utf8Axon, AxonSerializerOptions? options = null, string? blockName = null)
+    {
+        if (utf8Axon.IsEmpty)
+        {
+            return [];
+        }
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        var typeInfo = ResolveTypeInfo<T>();
+        if (typeInfo.SupportsNativeUtf8 && !(opts.DecomposeNested && typeInfo.HasNestedProperties))
+        {
+            return DeserializeUtf8FlatCore(utf8Axon, typeInfo, blockName, opts, firstOnly: false);
+        }
+
+        if (opts.Strict)
+        {
+            AxonSimdRowScanner.ValidateUtf8Strict(utf8Axon);
+        }
+
+        var charCount = Encoding.UTF8.GetCharCount(utf8Axon);
+        var rented = ArrayPool<char>.Shared.Rent(charCount);
+        try
+        {
+            var written = Encoding.UTF8.GetChars(utf8Axon, rented);
+            return DeserializeInternal<T>(rented.AsSpan(0, written), blockName, opts);
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(rented);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes UTF-8 encoded AXON bytes using an AOT-safe <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="utf8Axon">The UTF-8 encoded AXON bytes.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    public static IList<T> Deserialize<T>(ReadOnlySpan<byte> utf8Axon, AxonTypeInfo<T> typeInfo, AxonSerializerOptions? options = null, string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        if (utf8Axon.IsEmpty)
+        {
+            return [];
+        }
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        if (typeInfo.SupportsNativeUtf8)
+        {
+            return DeserializeUtf8FlatCore(utf8Axon, typeInfo, blockName, opts, firstOnly: false);
+        }
+
+        if (opts.Strict)
+        {
+            AxonSimdRowScanner.ValidateUtf8Strict(utf8Axon);
+        }
+
+        var charCount = Encoding.UTF8.GetCharCount(utf8Axon);
+        var rented = ArrayPool<char>.Shared.Rent(charCount);
+        try
+        {
+            var written = Encoding.UTF8.GetChars(utf8Axon, rented);
+            return DeserializeFlatCore(rented.AsSpan(0, written), typeInfo, blockName, opts.Strict, firstOnly: false, opts.DeduplicateStrings);
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(rented);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes UTF-8 AXON content from a <see cref="Stream"/>.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="stream">The source stream.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static IList<T> Deserialize<T>(Stream stream, AxonSerializerOptions? options = null, string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        var text = reader.ReadToEnd();
+        return DeserializeInternal<T>(text.AsSpan(), blockName, options ?? AxonSerializerOptions.Default);
+    }
+
+    /// <summary>
+    /// Asynchronously deserializes UTF-8 AXON content from a <see cref="Stream"/>.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="stream">The source stream.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <param name="cancellationToken">Optional cancellation token.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static async ValueTask<IList<T>> DeserializeAsync<T>(
+        Stream stream,
+        AxonSerializerOptions? options = null,
+        string? blockName = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        var text = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+        return DeserializeInternal<T>(text.AsSpan(), blockName, options ?? AxonSerializerOptions.Default);
+    }
+
+    /// <summary>
+    /// Deserializes AXON data to a list of dictionaries.
+    /// </summary>
+    /// <param name="axon">The AXON input string.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The deserialized rows as dictionaries.</returns>
+    public static IList<Dictionary<string, object?>> DeserializeDynamic(string axon, bool strict = false)
+    {
+        ArgumentNullException.ThrowIfNull(axon);
+        return DeserializeDynamic(axon.AsSpan(), strict);
+    }
+
+    /// <summary>
+    /// Deserializes an AXON character span to a list of dictionaries.
+    /// </summary>
+    /// <param name="axon">The AXON input span.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The deserialized rows as dictionaries.</returns>
+    public static IList<Dictionary<string, object?>> DeserializeDynamic(ReadOnlySpan<char> axon, bool strict = false)
+    {
+        var (_, blocks) = AxonParser.Parse(axon, strict);
+        var totalCount = 0;
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            totalCount += blocks[i].Count;
+        }
+
+        var result = new List<Dictionary<string, object?>>(totalCount);
         foreach (var block in blocks)
         {
             foreach (var row in block.Rows)
@@ -183,541 +836,604 @@ public static class AxonSerializer
     }
 
     /// <summary>
-    /// Deserializes the first block from AXON data to a single object.
+    /// Deserializes the first row of the first AXON block into a single object.
     /// </summary>
-    public static T? DeserializeOne<T>(string axon)
-        where T : new()
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input string.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The first deserialized object, or <c>default</c> when empty.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static T? DeserializeOne<T>(string axon, bool strict = false)
     {
-        var (_, blocks) = AxonParser.Parse(axon);
-        if (blocks.Count == 0 || blocks[0].Count == 0)
-        {
-            return default;
-        }
-
-        return MapToObject<T>(blocks[0].Rows[0], blocks[0].Schema);
+        ArgumentNullException.ThrowIfNull(axon);
+        var opts = strict ? new AxonSerializerOptions { Strict = true } : AxonSerializerOptions.Default;
+        return DeserializeOne<T>(axon.AsSpan(), opts);
     }
 
     /// <summary>
-    /// Parses AXON and returns raw schemas and data blocks.
+    /// Deserializes the first row of the first AXON block from a character span.
     /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input span.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <returns>The first deserialized object, or <c>default</c> when empty.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static T? DeserializeOne<T>(ReadOnlySpan<char> axon, AxonSerializerOptions? options = null)
+    {
+        var opts = options ?? AxonSerializerOptions.Default;
+        var typeInfo = ResolveTypeInfo<T>();
+        if (opts.DecomposeNested && typeInfo.HasNestedProperties)
+        {
+            var items = AxonRelationalSerializer.Deserialize<T>(axon, blockName: null, opts);
+            return items.Count > 0 ? items[0] : default;
+        }
+
+        var list = DeserializeFlatCore(axon, typeInfo, blockName: null, opts.Strict, firstOnly: true);
+        return list.Count > 0 ? list[0] : default;
+    }
+
+    /// <summary>
+    /// Deserializes the first row using an AOT-safe <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input span.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <returns>The first deserialized object, or <c>default</c> when empty.</returns>
+    public static T? DeserializeOne<T>(ReadOnlySpan<char> axon, AxonTypeInfo<T> typeInfo, AxonSerializerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        var list = DeserializeFlatCore(axon, typeInfo, blockName: null, options?.Strict ?? false, firstOnly: true);
+        return list.Count > 0 ? list[0] : default;
+    }
+
+    /// <summary>
+    /// Parses AXON text and returns raw schemas and data blocks.
+    /// </summary>
+    /// <param name="axon">The AXON input string.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The parsed schemas and data blocks.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static (IReadOnlyList<Schema> Schemas, IReadOnlyList<DataBlock> DataBlocks) DeserializeRaw(string axon)
-        => AxonParser.Parse(axon);
+    public static (IReadOnlyList<Schema> Schemas, IReadOnlyList<DataBlock> DataBlocks) DeserializeRaw(string axon, bool strict = false)
+        => AxonParser.Parse(axon, strict);
+
+    /// <summary>
+    /// Single-pass zero-boxing streaming deserialization.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input string.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static IList<T> DeserializeFast<T>(string axon, bool strict = false)
+    {
+        ArgumentNullException.ThrowIfNull(axon);
+        return DeserializeFlatCore(axon.AsSpan(), ResolveTypeInfo<T>(), blockName: null, strict, firstOnly: false);
+    }
+
+    /// <summary>
+    /// Single-pass zero-boxing streaming deserialization from a character span.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input span.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static IList<T> DeserializeFast<T>(ReadOnlySpan<char> axon, bool strict = false) =>
+        DeserializeFlatCore(axon, ResolveTypeInfo<T>(), blockName: null, strict, firstOnly: false);
+
+    /// <summary>
+    /// Single-pass zero-boxing streaming deserialization for a named block.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input string.</param>
+    /// <param name="blockName">The block name to deserialize.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The list of deserialized objects from the matching block.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static IList<T> DeserializeFast<T>(string axon, string blockName, bool strict = false)
+    {
+        ArgumentNullException.ThrowIfNull(axon);
+        ArgumentException.ThrowIfNullOrWhiteSpace(blockName);
+        return DeserializeFlatCore(axon.AsSpan(), ResolveTypeInfo<T>(), blockName, strict, firstOnly: false);
+    }
+
+    /// <summary>
+    /// Single-pass zero-boxing streaming deserialization using an AOT-safe <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input string.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static IList<T> DeserializeFast<T>(string axon, AxonTypeInfo<T> typeInfo, bool strict = false, string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(axon);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        return DeserializeFlatCore(axon.AsSpan(), typeInfo, blockName, strict, firstOnly: false);
+    }
+
+    /// <summary>
+    /// Single-pass zero-boxing streaming deserialization using an AOT-safe <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="axon">The AXON input span.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static IList<T> DeserializeFast<T>(ReadOnlySpan<char> axon, AxonTypeInfo<T> typeInfo, bool strict = false, string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        return DeserializeFlatCore(axon, typeInfo, blockName, strict, firstOnly: false);
+    }
+
+    internal static void WriteFlatSpanToUtf8Buffer<T>(
+        ReadOnlySpan<T> items,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions options,
+        string blockName,
+        AxonUtf8Buffer utf8Buf)
+    {
+        if (typeInfo.SupportsNativeUtf8 && !options.HasV2CompactFeatures)
+        {
+            utf8Buf.UseHexFloat = options.UseHexFloat;
+            var delim = (byte)options.Delimiter;
+            utf8Buf.WriteHeader(blockName, items.Length, delim, baseDate: null, typeInfo.GetFieldsHeaderSuffixUtf8(options.PropertyNamingPolicy));
+            if (!items.IsEmpty)
+            {
+                typeInfo.WriteRowsUtf8(utf8Buf, items, delim);
+            }
+
+            utf8Buf.WriteByte((byte)'~');
+            return;
+        }
+
+        using var charBuf = new AxonCharBuffer(EstimateCollectionCapacity(items.Length, typeInfo.FieldCount));
+        WriteFlatSpan(items, typeInfo, options, blockName, charBuf);
+        utf8Buf.WriteCharsAsUtf8(charBuf.WrittenSpan);
+    }
+
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static AxonTypeInfo<T> ResolveTypeInfo<T>() =>
+        AxonTypeInfoRegistry<T>.Default ?? AxonReflectionCodec<T>.Instance;
+
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static string SerializeReadOnlyListCore<T>(IReadOnlyList<T> items, AxonTypeInfo<T> typeInfo, AxonSerializerOptions options, string? name)
+    {
+        if (options.DecomposeNested && typeInfo.HasNestedProperties)
+        {
+            var rawList = items as IList ?? items.ToList();
+            using var relBuf = new AxonCharBuffer(EstimateCollectionCapacity(items.Count, typeInfo.FieldCount));
+            AxonRelationalSerializer.Serialize(typeof(T), rawList, name ?? typeInfo.DefaultName, options, relBuf);
+            return relBuf.ToString();
+        }
+
+        if (items is List<T> concreteList)
+        {
+            return SerializeFlatSpan(CollectionsMarshal.AsSpan(concreteList), typeInfo, options, name);
+        }
+
+        if (items is T[] array)
+        {
+            return SerializeFlatSpan(array.AsSpan(), typeInfo, options, name);
+        }
+
+        var capacity = EstimateCollectionCapacity(items.Count, typeInfo.FieldCount);
+        using var buffer = new AxonCharBuffer(capacity);
+        WriteFlatReadOnlyList(items, typeInfo, options, name ?? typeInfo.DefaultName, buffer);
+        return buffer.ToString();
+    }
+
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static string SerializeSpanCore<T>(ReadOnlySpan<T> items, AxonTypeInfo<T> typeInfo, AxonSerializerOptions options, string? name)
+    {
+        if (options.DecomposeNested && typeInfo.HasNestedProperties)
+        {
+            var list = new List<T>(items.Length);
+            for (var i = 0; i < items.Length; i++)
+            {
+                list.Add(items[i]);
+            }
+
+            using var relBuf = new AxonCharBuffer(EstimateCollectionCapacity(items.Length, typeInfo.FieldCount));
+            AxonRelationalSerializer.Serialize(typeof(T), list, name ?? typeInfo.DefaultName, options, relBuf);
+            return relBuf.ToString();
+        }
+
+        return SerializeFlatSpan(items, typeInfo, options, name);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static string SerializeFlatSpan<T>(ReadOnlySpan<T> items, AxonTypeInfo<T> typeInfo, AxonSerializerOptions options, string? name)
+    {
+        var capacity = EstimateCollectionCapacity(items.Length, typeInfo.FieldCount);
+        using var buffer = new AxonCharBuffer(capacity);
+        WriteFlatSpan(items, typeInfo, options, name ?? typeInfo.DefaultName, buffer);
+        return buffer.ToString();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void WriteFlatSpan<T>(
+        ReadOnlySpan<T> items,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions options,
+        string blockName,
+        AxonCharBuffer buffer)
+    {
+        if (options.HasV2CompactFeatures)
+        {
+            AxonV2Encoder.WriteCompactSpan(buffer, items, typeInfo, options, blockName);
+            return;
+        }
+
+        buffer.UseHexFloat = options.UseHexFloat;
+        var delim = (char)options.Delimiter;
+        buffer.WriteHeader(blockName, items.Length, delim, baseDate: null, typeInfo.GetFieldsHeaderSuffix(options.PropertyNamingPolicy));
+        typeInfo.WriteRows(buffer, items, delim);
+        buffer.WriteChar('~');
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void WriteFlatReadOnlyList<T>(
+        IReadOnlyList<T> items,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions options,
+        string blockName,
+        AxonCharBuffer buffer)
+    {
+        if (options.HasV2CompactFeatures)
+        {
+            AxonV2Encoder.WriteCompactList(buffer, items, typeInfo, options, blockName);
+            return;
+        }
+
+        buffer.UseHexFloat = options.UseHexFloat;
+        var delim = (char)options.Delimiter;
+        var count = items.Count;
+        buffer.WriteHeader(blockName, count, delim, baseDate: null, typeInfo.GetFieldsHeaderSuffix(options.PropertyNamingPolicy));
+
+        for (var i = 0; i < count; i++)
+        {
+            typeInfo.WriteRow(buffer, items[i], delim);
+            buffer.WriteChar('\n');
+        }
+
+        buffer.WriteChar('~');
+    }
+
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    private static void WriteAnyValue<T>(T value, string? name, AxonSerializerOptions options, AxonCharBuffer buffer)
+    {
+        buffer.UseHexFloat = options.UseHexFloat;
+        AnyValueDispatcher<T>.Instance.Write(value, name, options, buffer);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static string SerializeTimeSeriesCore<T>(
+        IEnumerable<T> items,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions options,
+        string? name,
+        DateTime? baseDate)
+    {
+        var list = items as IReadOnlyList<T> ?? [.. items];
+        var delim = (char)options.Delimiter;
+        var blockName = name ?? typeInfo.DefaultName;
+        var effectiveBase = ResolveEffectiveBaseDate(list, typeInfo, baseDate);
+
+        var capacity = EstimateCollectionCapacity(list.Count, typeInfo.FieldCount);
+        using var buffer = new AxonCharBuffer(capacity) { UseHexFloat = options.UseHexFloat };
+        buffer.WriteHeader(blockName, list.Count, delim, effectiveBase, typeInfo.GetFieldsHeaderSuffix(options.PropertyNamingPolicy));
+
+        if (list is List<T> concreteList)
+        {
+            var span = CollectionsMarshal.AsSpan(concreteList);
+            for (var i = 0; i < span.Length; i++)
+            {
+                typeInfo.WriteTimeSeriesRow(buffer, span[i], delim, effectiveBase);
+                buffer.WriteChar('\n');
+            }
+        }
+        else
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                typeInfo.WriteTimeSeriesRow(buffer, list[i], delim, effectiveBase);
+                buffer.WriteChar('\n');
+            }
+        }
+
+        buffer.WriteChar('~');
+        return buffer.ToString();
+    }
+
+    private static DateTime ResolveEffectiveBaseDate<T>(IReadOnlyList<T> list, AxonTypeInfo<T> typeInfo, DateTime? baseDate)
+    {
+        if (baseDate.HasValue)
+        {
+            return baseDate.Value.Date;
+        }
+
+        if (list.Count > 0 && typeInfo.HasTimestampField)
+        {
+            var firstTs = typeInfo.ExtractTimestamp(list[0]);
+            if (firstTs.HasValue)
+            {
+                var dt = firstTs.Value.Kind == DateTimeKind.Local ? firstTs.Value.ToUniversalTime() : firstTs.Value;
+                return dt.Date;
+            }
+        }
+
+        return DateTime.UtcNow.Date;
+    }
+
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    private static List<T> DeserializeInternal<T>(ReadOnlySpan<char> axon, string? blockName, AxonSerializerOptions options)
+    {
+        var typeInfo = ResolveTypeInfo<T>();
+        if (options.DecomposeNested && typeInfo.HasNestedProperties)
+        {
+            return AxonRelationalSerializer.Deserialize<T>(axon, blockName, options);
+        }
+
+        return DeserializeFlatCore(axon, typeInfo, blockName, options.Strict, firstOnly: false, options.DeduplicateStrings);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    [SkipLocalsInit]
+    private static List<T> DeserializeFlatCore<T>(
+        ReadOnlySpan<char> input,
+        AxonTypeInfo<T> typeInfo,
+        string? blockName,
+        bool strict,
+        bool firstOnly,
+        bool deduplicateStrings = false)
+    {
+        var result = new List<T>();
+        Dictionary<string, Schema>? legacySchemas = null;
+        char[]? scratch = null;
+        using var stringCache = deduplicateStrings ? new AxonStringCache() : null;
+        var pos = 0;
+        var len = input.Length;
+
+        try
+        {
+            while (pos < len)
+            {
+                if (!TryReadNextBlockHeader(input, ref pos, strict, ref legacySchemas, out var schema, out var isLegacy))
+                {
+                    break;
+                }
+
+                var matched = blockName is null || schema.Name.Equals(blockName, StringComparison.OrdinalIgnoreCase);
+                if (!matched)
+                {
+                    SkipBlockRows(input, ref pos, isLegacy);
+                    continue;
+                }
+
+                stringCache?.Clear();
+                if (ReadMatchedBlockRows(input, ref pos, schema, isLegacy, typeInfo, strict, firstOnly, result, ref scratch, stringCache))
+                {
+                    return result;
+                }
+            }
+        }
+        finally
+        {
+            if (scratch is not null)
+            {
+                ArrayPool<char>.Shared.Return(scratch);
+            }
+        }
+
+        return result;
+    }
+
+    private static bool TryReadNextBlockHeader(
+        ReadOnlySpan<char> input,
+        ref int pos,
+        bool strict,
+        ref Dictionary<string, Schema>? legacySchemas,
+        [NotNullWhen(true)] out Schema? schema,
+        out bool isLegacy)
+    {
+        var len = input.Length;
+        while (pos < len)
+        {
+            var trimmed = AxonParser.ReadNextRawLine(input, ref pos).Trim();
+            if (trimmed.IsEmpty)
+            {
+                continue;
+            }
+
+            if (trimmed[0] == '`')
+            {
+                schema = AxonParser.ParseCompactHeader(trimmed, strict);
+                isLegacy = false;
+                return true;
+            }
+
+            if (trimmed[0] == '@')
+            {
+                if (trimmed.StartsWith("@schema", StringComparison.Ordinal) && (trimmed.Length == 7 || char.IsWhiteSpace(trimmed[7])))
+                {
+                    var parsedSchema = AxonParser.ParseLegacySchema(input, ref pos, trimmed, strict);
+                    legacySchemas ??= new Dictionary<string, Schema>(StringComparer.Ordinal);
+                    legacySchemas[parsedSchema.Name] = parsedSchema;
+                    continue;
+                }
+
+                if (trimmed.StartsWith("@data", StringComparison.Ordinal) && (trimmed.Length == 5 || char.IsWhiteSpace(trimmed[5])))
+                {
+                    schema = AxonParser.ResolveLegacyDataHeader(trimmed, legacySchemas, strict);
+                    isLegacy = true;
+                    return true;
+                }
+            }
+        }
+
+        schema = null;
+        isLegacy = false;
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static bool ReadMatchedBlockRows<T>(
+        ReadOnlySpan<char> input,
+        ref int pos,
+        Schema schema,
+        bool isLegacy,
+        AxonTypeInfo<T> typeInfo,
+        bool strict,
+        bool firstOnly,
+        List<T> result,
+        ref char[]? scratch,
+        AxonStringCache? stringCache)
+    {
+        if (!firstOnly && schema.ExpectedRowCount > 0)
+        {
+            var needed = result.Count + Math.Min(schema.ExpectedRowCount, 1_000_000);
+            if (result.Capacity < needed)
+            {
+                result.Capacity = needed;
+            }
+        }
+
+        var columnMap = typeInfo.CreateColumnMap(schema);
+        var blockRows = schema.HasV2Features
+            ? AxonV2Decoder.ReadV2Rows(input, ref pos, schema, isLegacy, typeInfo, columnMap, strict, firstOnly, result, ref scratch, stringCache)
+            : typeInfo.ReadRows(input, ref pos, schema, isLegacy, columnMap, strict, firstOnly, result, ref scratch, stringCache);
+
+        if (firstOnly && blockRows > 0)
+        {
+            return true;
+        }
+
+        if (strict && schema.ExpectedRowCount >= 0 && blockRows != schema.ExpectedRowCount)
+        {
+            throw new AxonParseException(
+                $"Row count mismatch for '{schema.Name}': declared {schema.ExpectedRowCount}, actual {blockRows}.");
+        }
+
+        return false;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void SerializeCore<T>(T value, string name, StringBuilder sb)
+    private static void SkipBlockRows(ReadOnlySpan<char> input, ref int pos, bool isLegacy)
     {
-        if (value is IEnumerable enumerable && typeof(T) != typeof(string))
+        var len = input.Length;
+        while (pos < len)
         {
-            var elemType = GetElementType(typeof(T));
-            if (elemType is not null)
+            var rawLine = AxonParser.ReadNextRawLine(input, ref pos);
+            if (!rawLine.IsEmpty && AxonParser.IsBlockEnd(rawLine, isLegacy))
             {
-                SerializeCollection(enumerable, elemType, name, sb);
                 return;
             }
         }
-
-        SerializeSingle(value, name, sb);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void SerializeCollection(IEnumerable items, Type elemType, string name, StringBuilder sb)
-    {
-        var meta = GetMeta(elemType);
-        var list = items.Cast<object?>().ToList();
-        if (list.Count == 0)
-        {
-            return;
-        }
-
-        WriteHeader(sb, name, list.Count, meta, null);
-
-        foreach (var item in list)
-        {
-            WriteRow(sb, item, meta);
-        }
-    }
+    private static int EstimateCollectionCapacity(int count, int fieldCount) =>
+        Math.Clamp((count * Math.Max(1, fieldCount) * 14) + 128, 256, 4 * 1024 * 1024);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void SerializeSingle<T>(T value, string name, StringBuilder sb)
+    private static int EstimateSingleCapacity<T>(T value) => value is ICollection col
+        ? Math.Clamp((col.Count * 64) + 128, 256, 4 * 1024 * 1024)
+        : 512;
+
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    private static class AnyValueDispatcher<T>
     {
-        var meta = GetMeta(typeof(T));
-        WriteHeader(sb, name, 1, meta, null);
-        WriteRow(sb, value, meta);
-    }
+        public static readonly IAnyValueWriter<T> Instance = Create();
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteHeader(StringBuilder sb, string name, int count, TypeMeta meta, DateTime? baseDate)
-    {
-        sb.Append('`');
-        sb.Append(name);
-        sb.Append('[');
-        sb.Append(count);
-
-        if (baseDate.HasValue)
+        private static IAnyValueWriter<T> Create()
         {
-            sb.Append('@');
-            Span<char> buf = stackalloc char[6];
-            baseDate.Value.TryFormat(buf, out _, "yyMMdd", CultureInfo.InvariantCulture);
-            sb.Append(buf);
-        }
-
-        sb.Append("](");
-
-        for (var i = 0; i < meta.Fields.Length; i++)
-        {
-            if (i > 0)
+            var type = typeof(T);
+            if (AxonTypeSchemaHelper.IsCollectionType(type, out var elemType) && elemType is not null)
             {
-                sb.Append(',');
+                var writerType = typeof(CollectionAnyWriter<,>).MakeGenericType(type, elemType);
+                return (IAnyValueWriter<T>)Activator.CreateInstance(writerType)!;
             }
 
-            var f = meta.Fields[i];
-            sb.Append(f.Name);
-            sb.Append(':');
-            sb.Append(f.Code);
-            if (f.Nullable)
-            {
-                sb.Append('?');
-            }
+            return new SingleAnyWriter<T>();
         }
-
-        sb.AppendLine(")");
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteRow(StringBuilder sb, object? item, TypeMeta meta)
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    private sealed class SingleAnyWriter<T> : IAnyValueWriter<T>
     {
-        if (item is null)
+        public void Write(T value, string? name, AxonSerializerOptions options, AxonCharBuffer buffer)
         {
-            WriteNullRow(sb, meta.Fields.Length);
-            return;
-        }
+            var typeInfo = ResolveTypeInfo<T>();
+            var blockName = name ?? typeInfo.DefaultName;
 
-        for (var i = 0; i < meta.Fields.Length; i++)
-        {
-            if (i > 0)
+            if (options.DecomposeNested && typeInfo.HasNestedProperties)
             {
-                sb.Append('|');
+                AxonRelationalSerializer.Serialize(typeof(T), new object?[] { value }, blockName, options, buffer);
+                return;
             }
 
-            WriteValue(sb, meta.Fields[i].Get(item), meta.Fields[i].Code);
+            var delim = (char)options.Delimiter;
+            buffer.WriteHeader(blockName, 1, delim, baseDate: null, typeInfo.GetFieldsHeaderSuffix(options.PropertyNamingPolicy));
+            typeInfo.WriteRow(buffer, value, delim);
+            buffer.WriteChar('\n');
+            buffer.WriteChar('~');
         }
-
-        sb.AppendLine();
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteTimeSeriesRow(StringBuilder sb, object? item, TypeMeta meta, FieldMeta? tsField, DateTime baseDate)
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    private sealed class CollectionAnyWriter<TCollection, TElem> : IAnyValueWriter<TCollection>
     {
-        if (item is null)
+        public void Write(TCollection value, string? name, AxonSerializerOptions options, AxonCharBuffer buffer)
         {
-            WriteNullRow(sb, meta.Fields.Length);
-            return;
-        }
+            var typeInfo = ResolveTypeInfo<TElem>();
+            var blockName = name ?? typeInfo.DefaultName;
 
-        for (var i = 0; i < meta.Fields.Length; i++)
-        {
-            if (i > 0)
+            if (options.DecomposeNested && typeInfo.HasNestedProperties)
             {
-                sb.Append('|');
+                var list = value is IList rawList ? rawList : ((IEnumerable<TElem>)value!).ToList();
+                AxonRelationalSerializer.Serialize(typeof(TElem), list, blockName, options, buffer);
+                return;
             }
 
-            var f = meta.Fields[i];
-            var v = f.Get(item);
-
-            if (f == tsField && v is not null)
+            if (value is List<TElem> concreteList)
             {
-                var date = v switch
-                {
-                    DateTime dt => dt,
-                    DateTimeOffset dto => dto.UtcDateTime,
-                    _ => baseDate,
-                };
-                sb.Append((int)(date.Date - baseDate).TotalDays);
-            }
-            else
-            {
-                WriteValueCompact(sb, v, f.Code);
-            }
-        }
-
-        sb.AppendLine();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteNullRow(StringBuilder sb, int fieldCount)
-    {
-        for (var i = 0; i < fieldCount; i++)
-        {
-            if (i > 0)
-            {
-                sb.Append('|');
+                WriteFlatSpan(CollectionsMarshal.AsSpan(concreteList), typeInfo, options, blockName, buffer);
+                return;
             }
 
-            sb.Append('_');
-        }
-
-        sb.AppendLine();
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteValue(StringBuilder sb, object? v, char code)
-    {
-        if (v is null)
-        {
-            sb.Append('_');
-            return;
-        }
-
-        switch (code)
-        {
-            case 'S':
-                WriteEscaped(sb, v.ToString()!);
-                break;
-            case 'I':
-                WriteInt(sb, Convert.ToInt64(v, CultureInfo.InvariantCulture));
-                break;
-            case 'F':
-                WriteDouble(sb, Convert.ToDouble(v, CultureInfo.InvariantCulture));
-                break;
-            case 'D':
-                WriteDecimal(sb, Convert.ToDecimal(v, CultureInfo.InvariantCulture));
-                break;
-            case 'B':
-                sb.Append(Convert.ToBoolean(v, CultureInfo.InvariantCulture) ? '1' : '0');
-                break;
-            case 'T':
-                WriteTimestamp(sb, v);
-                break;
-            default:
-                WriteEscaped(sb, v.ToString()!);
-                break;
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteValueCompact(StringBuilder sb, object? v, char code)
-    {
-        if (v is null)
-        {
-            sb.Append('_');
-            return;
-        }
-
-        switch (code)
-        {
-            case 'S':
-                WriteEscaped(sb, v.ToString()!);
-                break;
-            case 'I':
-                WriteInt(sb, Convert.ToInt64(v, CultureInfo.InvariantCulture));
-                break;
-            case 'F':
-                WriteCompactDouble(sb, Convert.ToDouble(v, CultureInfo.InvariantCulture));
-                break;
-            case 'D':
-                WriteCompactDecimal(sb, Convert.ToDecimal(v, CultureInfo.InvariantCulture));
-                break;
-            case 'B':
-                sb.Append(Convert.ToBoolean(v, CultureInfo.InvariantCulture) ? '+' : '-');
-                break;
-            case 'T':
-                WriteCompactTimestamp(sb, v);
-                break;
-            default:
-                WriteEscaped(sb, v.ToString()!);
-                break;
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteInt(StringBuilder sb, long v)
-    {
-        Span<char> buf = stackalloc char[20];
-        v.TryFormat(buf, out var len, default, CultureInfo.InvariantCulture);
-        sb.Append(buf[..len]);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteDouble(StringBuilder sb, double v)
-    {
-        Span<char> buf = stackalloc char[32];
-        v.TryFormat(buf, out var len, "G17", CultureInfo.InvariantCulture);
-        sb.Append(buf[..len]);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteDecimal(StringBuilder sb, decimal v)
-    {
-        Span<char> buf = stackalloc char[32];
-        v.TryFormat(buf, out var len, "G", CultureInfo.InvariantCulture);
-        sb.Append(buf[..len]);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteCompactDouble(StringBuilder sb, double v)
-    {
-        if (Math.Abs(v) < 1e-12)
-        {
-            sb.Append('0');
-            return;
-        }
-
-        Span<char> buf = stackalloc char[32];
-        v.TryFormat(buf, out var len, "G15", CultureInfo.InvariantCulture);
-        var span = buf[..len];
-
-        if (span.Length >= 2 && span[0] == '0' && span[1] == '.')
-        {
-            sb.Append(span[1..]);
-        }
-        else if (span.Length >= 3 && span[0] == '-' && span[1] == '0' && span[2] == '.')
-        {
-            sb.Append('-');
-            sb.Append(span[2..]);
-        }
-        else
-        {
-            sb.Append(span);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteCompactDecimal(StringBuilder sb, decimal v)
-    {
-        if (Math.Abs(v) < 1e-12M)
-        {
-            sb.Append('0');
-            return;
-        }
-
-        Span<char> buf = stackalloc char[32];
-        v.TryFormat(buf, out var len, "G", CultureInfo.InvariantCulture);
-        var span = buf[..len];
-
-        if (span.Length >= 2 && span[0] == '0' && span[1] == '.')
-        {
-            sb.Append(span[1..]);
-        }
-        else if (span.Length >= 3 && span[0] == '-' && span[1] == '0' && span[2] == '.')
-        {
-            sb.Append('-');
-            sb.Append(span[2..]);
-        }
-        else
-        {
-            sb.Append(span);
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteTimestamp(StringBuilder sb, object v)
-    {
-        Span<char> buf = stackalloc char[33];
-        var dt = v switch
-        {
-            DateTime d => d.ToUniversalTime(),
-            DateTimeOffset dto => dto.UtcDateTime,
-            _ => DateTime.UtcNow,
-        };
-        dt.TryFormat(buf, out var len, "O", CultureInfo.InvariantCulture);
-        sb.Append(buf[..len]);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteCompactTimestamp(StringBuilder sb, object v)
-    {
-        Span<char> buf = stackalloc char[12];
-        var dt = v switch
-        {
-            DateTime d => d,
-            DateTimeOffset dto => dto.UtcDateTime,
-            _ => DateTime.UtcNow,
-        };
-        var fmt = dt.TimeOfDay == TimeSpan.Zero ? "yyMMdd" : "yyMMddHHmmss";
-        dt.TryFormat(buf, out var len, fmt, CultureInfo.InvariantCulture);
-        sb.Append(buf[..len]);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static void WriteEscaped(StringBuilder sb, string s)
-    {
-        if (s.AsSpan().IndexOfAny(EscapeChars) < 0)
-        {
-            sb.Append(s);
-            return;
-        }
-
-        foreach (var c in s)
-        {
-            _ = c switch
+            if (value is TElem[] array)
             {
-                '\\' => sb.Append("\\\\"),
-                '|' => sb.Append("\\|"),
-                '\n' => sb.Append("\\n"),
-                '\r' => sb.Append("\\r"),
-                '\t' => sb.Append("\\t"),
-                '"' => sb.Append("\\\""),
-                _ => sb.Append(c),
-            };
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static T MapToObject<T>(IReadOnlyDictionary<string, object?> row, Schema schema)
-        where T : new()
-    {
-        var obj = new T();
-        var meta = GetMeta(typeof(T));
-
-        foreach (var f in meta.Fields)
-        {
-            if (row.TryGetValue(f.Name, out var v) && v is not null && f.Set is not null)
-            {
-                try
-                {
-                    var converted = ConvertValue(v, f.Type);
-                    if (converted is not null)
-                    {
-                        f.Set(obj, converted);
-                    }
-                }
-                catch
-                {
-                    // Ignore conversion errors
-                }
-            }
-        }
-
-        return obj;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static object? ConvertValue(object? value, Type targetType)
-    {
-        if (value is null)
-        {
-            return null;
-        }
-
-        var underlying = Nullable.GetUnderlyingType(targetType) ?? targetType;
-
-        if (value.GetType() == underlying)
-        {
-            return value;
-        }
-
-        return ConvertToType(value, underlying);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static object? ConvertToType(object value, Type target) => target switch
-    {
-        _ when target == typeof(int) && value is long l => (int)l,
-        _ when target == typeof(short) && value is long ls => (short)ls,
-        _ when target == typeof(byte) && value is long lb => (byte)lb,
-        _ when target == typeof(long) && value is int i => (long)i,
-        _ when target == typeof(float) && value is double d => (float)d,
-        _ when target == typeof(double) && value is decimal dec => (double)dec,
-        _ when target == typeof(DateTimeOffset) && value is DateTime dt => new DateTimeOffset(dt),
-        _ when target == typeof(DateOnly) && value is DateTime dt2 => DateOnly.FromDateTime(dt2),
-        _ when target == typeof(TimeOnly) && value is DateTime dt3 => TimeOnly.FromDateTime(dt3),
-        _ when target == typeof(string) => value.ToString(),
-        _ => Convert.ChangeType(value, target, CultureInfo.InvariantCulture),
-    };
-
-    private static TypeMeta GetMeta(Type type)
-    {
-        lock (TypeCacheLock)
-        {
-            if (TypeCache.TryGetValue(type, out var m))
-            {
-                return m;
+                WriteFlatSpan(array.AsSpan(), typeInfo, options, blockName, buffer);
+                return;
             }
 
-            var props = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(p => p.CanRead)
-                .ToArray();
-
-            var fields = new FieldMeta[props.Length];
-            for (var i = 0; i < props.Length; i++)
-            {
-                var p = props[i];
-                var pt = p.PropertyType;
-                var ut = Nullable.GetUnderlyingType(pt) ?? pt;
-
-                fields[i] = new FieldMeta(
-                    p.Name,
-                    GetCode(ut),
-                    !pt.IsValueType || Nullable.GetUnderlyingType(pt) is not null,
-                    ut,
-                    CreateGetter(p),
-                    p.CanWrite ? CreateSetter(p) : null);
-            }
-
-            var meta = new TypeMeta(fields);
-            TypeCache[type] = meta;
-            return meta;
+            var roList = value as IReadOnlyList<TElem> ?? ((IEnumerable<TElem>)value!).ToList();
+            WriteFlatReadOnlyList(roList, typeInfo, options, blockName, buffer);
         }
     }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static char GetCode(Type t) => t switch
-    {
-        _ when t == typeof(string) => 'S',
-        _ when t == typeof(int) || t == typeof(long) || t == typeof(short) || t == typeof(byte) => 'I',
-        _ when t == typeof(decimal) => 'D',
-        _ when t == typeof(float) || t == typeof(double) => 'F',
-        _ when t == typeof(bool) => 'B',
-        _ when t == typeof(DateTime) || t == typeof(DateTimeOffset) => 'T',
-        _ => 'S',
-    };
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Type? GetElementType(Type t)
-    {
-        if (t.IsArray)
-        {
-            return t.GetElementType();
-        }
-
-        if (t.IsGenericType && t.GetGenericArguments().Length == 1)
-        {
-            return t.GetGenericArguments()[0];
-        }
-
-        foreach (var i in t.GetInterfaces())
-        {
-            if (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))
-            {
-                return i.GetGenericArguments()[0];
-            }
-        }
-
-        return null;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Func<object, object?> CreateGetter(PropertyInfo p)
-    {
-        var m = p.GetGetMethod();
-        return m is null ? _ => null : obj => m.Invoke(obj, null);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static Action<object, object?> CreateSetter(PropertyInfo p)
-    {
-        var m = p.GetSetMethod();
-        return m is null ? (_, _) => { } : (obj, v) => m.Invoke(obj, [v]);
-    }
-
-    private sealed record TypeMeta(FieldMeta[] Fields);
-
-    private sealed record FieldMeta(
-        string Name,
-        char Code,
-        bool Nullable,
-        Type Type,
-        Func<object, object?> Get,
-        Action<object, object?>? Set);
 }

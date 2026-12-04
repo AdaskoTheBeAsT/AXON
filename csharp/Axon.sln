@@ -33,6 +33,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "performance", "performance"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Axon.PerformanceTest", "test\performance\Axon.PerformanceTest\Axon.PerformanceTest.csproj", "{BCF275A1-5288-CB0B-8BEC-3ADD5DD380CC}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Axon.SourceGenerators", "src\Axon.SourceGenerators\Axon.SourceGenerators.csproj", "{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -79,6 +81,18 @@ Global
 		{BCF275A1-5288-CB0B-8BEC-3ADD5DD380CC}.Release|x64.Build.0 = Release|Any CPU
 		{BCF275A1-5288-CB0B-8BEC-3ADD5DD380CC}.Release|x86.ActiveCfg = Release|Any CPU
 		{BCF275A1-5288-CB0B-8BEC-3ADD5DD380CC}.Release|x86.Build.0 = Release|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Debug|x64.Build.0 = Debug|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Debug|x86.Build.0 = Debug|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Release|x64.ActiveCfg = Release|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Release|x64.Build.0 = Release|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Release|x86.ActiveCfg = Release|Any CPU
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -89,6 +103,7 @@ Global
 		{36771BA5-46FA-40E2-B3F9-D086CEA08F1E} = {05A4E2C6-34EB-452A-C515-50BACA389F66}
 		{DF20CA27-F234-402B-BEAF-BD5734449D05} = {0C88DD14-F956-CE84-757C-A364CCF449FC}
 		{BCF275A1-5288-CB0B-8BEC-3ADD5DD380CC} = {DF20CA27-F234-402B-BEAF-BD5734449D05}
+		{5ECCDB42-1FC9-420E-8EC0-2803C1990B7C} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {88BEC098-AE02-479F-90C8-15DA6A99C19A}

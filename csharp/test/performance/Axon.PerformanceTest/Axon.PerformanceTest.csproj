@@ -2,27 +2,42 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-        <LangVersion>14.0</LangVersion>
+        <LangVersion>15.0</LangVersion>
         <StartupObject>Axon.Performance.Program</StartupObject>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <TieredCompilation>false</TieredCompilation>
-        <TieredPGO>false</TieredPGO>
         <!-- Disable analyzers for benchmark project -->
-        <NoWarn>$(NoWarn);SA1402;SA1201;SA1202;SA1512;SA1122;SA1129;SA1600;SA1601;SA1602;SA1633;SA1636;MA0006;MA0008;MA0016;MA0048;MA0051;MA0074;CC0001;CC0031;CC0097;CC0120;S1144;S1481;S3358;S4487;CS0219;SEC0115;SEC0117;CS8618</NoWarn>
+        <NoWarn>$(NoWarn);SA1402;SA1201;SA1202;SA1512;SA1122;SA1129;SA1600;SA1601;SA1602;SA1633;SA1636;SA1649;MA0006;MA0008;MA0016;MA0048;MA0051;MA0074;CC0001;CC0031;CC0097;CC0120;S1144;S1481;S3358;S4487;CS0219;SEC0115;SEC0117;CS8618;IL2026;IL3050</NoWarn>
         <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
         <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
-        <PackageReference Include="Toon" Version="0.0.1-preview-01" />
+        <!-- Remove ExcludeAssets="runtime" overrides from Directory.Build.props so BenchmarkDotNet can load Roslyn at runtime -->
+        <PackageReference Remove="Microsoft.CodeAnalysis" />
+        <PackageReference Remove="Microsoft.CodeAnalysis.Common" />
+        <PackageReference Remove="Microsoft.CodeAnalysis.CSharp" />
+        <PackageReference Remove="Microsoft.CodeAnalysis.CSharp.Scripting" />
+        <PackageReference Remove="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+        <PackageReference Remove="Microsoft.CodeAnalysis.Workspaces.Common" />
+        <PackageReference Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
+        <PackageReference Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
+        <PackageReference Include="Microsoft.ML.Tokenizers.Data.Cl100kBase" Version="3.0.0" />
+        <PackageReference Include="Microsoft.ML.Tokenizers.Data.O200kBase" Version="3.0.0" />
+        <PackageReference Include="Toon.DotNet" Version="4.1.1" />
+        <PackageReference Include="Toon.Format" Version="1.0.0" />
+        <PackageReference Include="ToonEncoder" Version="2.0.0" />
+        <PackageReference Include="ToonNet.Core" Version="4.0.2" />
+        <PackageReference Include="ToonNet.SourceGenerators" Version="4.0.2" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\..\..\src\Axon\Axon.csproj" />
+        <ProjectReference Include="..\..\..\src\Axon.SourceGenerators\Axon.SourceGenerators.csproj"
+                          OutputItemType="Analyzer"
+                          ReferenceOutputAssembly="false" />
     </ItemGroup>
 
 </Project>

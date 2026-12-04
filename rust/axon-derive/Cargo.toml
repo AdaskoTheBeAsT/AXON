@@ -1,0 +1,15 @@
+[package]
+name = "axon-derive"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Procedural derive macro for zero-overhead AXON v2.0 typed serialization, zero-copy deserialization, and columnar Binary v3"
+license = "MIT"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }

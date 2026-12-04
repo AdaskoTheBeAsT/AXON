@@ -1,7 +1,7 @@
 namespace Axon.Performance;
 
 /// <summary>
-/// Test data generator for benchmarks.
+/// Deterministic test data generator for benchmarks and real BPE token analysis.
 /// </summary>
 public static class TestDataGenerator
 {
@@ -43,9 +43,6 @@ public static class TestDataGenerator
 
     private static readonly string[] Licenses = ["MIT", "Apache-2.0", "GPL-3.0", "BSD-3-Clause", "ISC", "MPL-2.0"];
 
-    /// <summary>
-    /// Generates employee records for small payload tests.
-    /// </summary>
     public static List<Employee> GenerateEmployees(int count, int seed = 42)
     {
         var random = new Random(seed);
@@ -64,16 +61,25 @@ public static class TestDataGenerator
                 Department = Departments[random.Next(Departments.Length)],
                 Salary = Math.Round((decimal)(random.NextDouble() * 150000 + 50000), 2),
                 YearsExperience = random.Next(1, 30),
-                Active = random.NextDouble() > 0.1, // 90% active
+                Active = random.NextDouble() > 0.1,
             });
         }
 
         return employees;
     }
 
-    /// <summary>
-    /// Generates order records for medium payload tests.
-    /// </summary>
+    public static List<EmployeeSg> GenerateEmployeesSg(int count, int seed = 42) =>
+        GenerateEmployees(count, seed).Select(e => new EmployeeSg
+        {
+            Id = e.Id,
+            Name = e.Name,
+            Email = e.Email,
+            Department = e.Department,
+            Salary = e.Salary,
+            YearsExperience = e.YearsExperience,
+            Active = e.Active,
+        }).ToList();
+
     public static List<Order> GenerateOrders(int count, int seed = 42)
     {
         var random = new Random(seed);
@@ -114,14 +120,33 @@ public static class TestDataGenerator
         return orders;
     }
 
-    /// <summary>
-    /// Generates GitHub repository records for large payload tests.
-    /// </summary>
+    public static List<OrderSg> GenerateOrdersSg(int count, int seed = 42) =>
+        GenerateOrders(count, seed).Select(o => new OrderSg
+        {
+            OrderId = o.OrderId,
+            CustomerId = o.CustomerId,
+            CustomerName = o.CustomerName,
+            CustomerEmail = o.CustomerEmail,
+            ShippingAddress = o.ShippingAddress,
+            ShippingCity = o.ShippingCity,
+            ShippingCountry = o.ShippingCountry,
+            ShippingZip = o.ShippingZip,
+            Subtotal = o.Subtotal,
+            Tax = o.Tax,
+            Total = o.Total,
+            ItemCount = o.ItemCount,
+            OrderDate = o.OrderDate,
+            ShippedDate = o.ShippedDate,
+            Status = o.Status,
+            PaymentMethod = o.PaymentMethod,
+        }).ToList();
+
     public static List<GitHubRepo> GenerateRepos(int count, int seed = 42)
     {
         var random = new Random(seed);
         var repos = new List<GitHubRepo>(count);
         var baseDate = new DateTime(2015, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var fixedNow = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         var projectNames = new[]
         {
@@ -149,7 +174,7 @@ public static class TestDataGenerator
             var owner = LastNames[random.Next(LastNames.Length)].ToLowerInvariant();
             var project = projectNames[random.Next(projectNames.Length)];
             var created = baseDate.AddDays(random.Next(3650));
-            var updated = created.AddDays(random.Next((int)(DateTime.UtcNow - created).TotalDays));
+            var updated = created.AddDays(random.Next(Math.Max(1, (int)(fixedNow - created).TotalDays)));
             var pushed = updated.AddDays(-random.Next(30));
 
             repos.Add(new GitHubRepo
@@ -182,9 +207,33 @@ public static class TestDataGenerator
         return repos;
     }
 
-    /// <summary>
-    /// Generates time series metric records.
-    /// </summary>
+    public static List<GitHubRepoSg> GenerateReposSg(int count, int seed = 42) =>
+        GenerateRepos(count, seed).Select(r => new GitHubRepoSg
+        {
+            Id = r.Id,
+            Name = r.Name,
+            FullName = r.FullName,
+            Description = r.Description,
+            Url = r.Url,
+            HtmlUrl = r.HtmlUrl,
+            CloneUrl = r.CloneUrl,
+            Language = r.Language,
+            DefaultBranch = r.DefaultBranch,
+            License = r.License,
+            Stars = r.Stars,
+            Forks = r.Forks,
+            Watchers = r.Watchers,
+            OpenIssues = r.OpenIssues,
+            Size = r.Size,
+            Private = r.Private,
+            Fork = r.Fork,
+            Archived = r.Archived,
+            Disabled = r.Disabled,
+            CreatedAt = r.CreatedAt,
+            UpdatedAt = r.UpdatedAt,
+            PushedAt = r.PushedAt,
+        }).ToList();
+
     public static List<MetricRecord> GenerateMetrics(int days, int seed = 42)
     {
         var random = new Random(seed);
@@ -207,21 +256,67 @@ public static class TestDataGenerator
         return metrics;
     }
 
-    /// <summary>
-    /// Gets approximate target sizes for different payload categories.
-    /// </summary>
-    public static (int Small, int Medium, int Large) GetRecordCountsForTargetSize(int targetKb)
+    public static List<MetricRecordSg> GenerateMetricsSg(int days, int seed = 42) =>
+        GenerateMetrics(days, seed).Select(m => new MetricRecordSg
+        {
+            Timestamp = m.Timestamp,
+            Views = m.Views,
+            Clicks = m.Clicks,
+            Conversions = m.Conversions,
+            Revenue = m.Revenue,
+            BounceRate = m.BounceRate,
+        }).ToList();
+
+    public static List<NestedUser> GenerateNestedUsers(int userCount = 50, int ordersPerUser = 2, int itemsPerOrder = 3, int seed = 42)
     {
-        // Approximate bytes per record (JSON format)
-        const int employeeBytes = 150;
-        const int orderBytes = 450;
-        const int repoBytes = 700;
+        var random = new Random(seed);
+        var baseDate = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var skus = new[] { "LAPTOP-X1", "MOUSE-A2", "KEYB-B3", "CABLE-C4", "MONITOR-D5", "STAND-E6", "HUB-F7" };
+        var users = new List<NestedUser>(userCount);
+        var nextOrderId = 1000;
 
-        var targetBytes = targetKb * 1024;
+        for (var u = 0; u < userCount; u++)
+        {
+            var first = FirstNames[random.Next(FirstNames.Length)];
+            var last = LastNames[random.Next(LastNames.Length)];
+            var user = new NestedUser
+            {
+                UserId = u + 1,
+                Name = $"{first} {last}",
+                Email = $"{first.ToLowerInvariant()}.{last.ToLowerInvariant()}@example.com",
+                Country = Countries[random.Next(Countries.Length)],
+            };
 
-        return (
-            Small: targetBytes / employeeBytes,
-            Medium: targetBytes / orderBytes,
-            Large: targetBytes / repoBytes);
+            for (var o = 0; o < ordersPerUser; o++)
+            {
+                var order = new NestedOrder
+                {
+                    OrderId = nextOrderId++,
+                    Status = Statuses[random.Next(Statuses.Length)],
+                    OrderDate = baseDate.AddDays(random.Next(365)),
+                };
+
+                var total = 0m;
+                for (var it = 0; it < itemsPerOrder; it++)
+                {
+                    var qty = random.Next(1, 5);
+                    var price = Math.Round((decimal)(random.NextDouble() * 400 + 10), 2);
+                    total += qty * price;
+                    order.Items.Add(new NestedOrderItem
+                    {
+                        Sku = skus[random.Next(skus.Length)],
+                        Quantity = qty,
+                        UnitPrice = price,
+                    });
+                }
+
+                order.Total = total;
+                user.Orders.Add(order);
+            }
+
+            users.Add(user);
+        }
+
+        return users;
     }
 }
