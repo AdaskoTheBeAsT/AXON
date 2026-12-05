@@ -74,6 +74,8 @@ internal static class CodeEmitter
     internal static string GetStandardWriteExpression(PropertyGenModel prop, string expr, string firstLit, string onlyLit) => prop.Kind switch
     {
         ScalarKind.String => $"buffer.WriteString({expr}, delimiter, {firstLit}, {onlyLit})",
+        ScalarKind.Utf8String => $"buffer.WriteUtf8String({expr}, delimiter, {firstLit}, {onlyLit})",
+        ScalarKind.NullableUtf8String => $"buffer.WriteNullableUtf8String({expr}, delimiter, {firstLit}, {onlyLit})",
         ScalarKind.Int32 => $"buffer.WriteInt32({expr})",
         ScalarKind.NullableInt32 => $"buffer.WriteNullableInt32({expr})",
         ScalarKind.Int64 => $"buffer.WriteInt64({expr})",
@@ -231,6 +233,43 @@ internal static class CodeEmitter
 
     internal static string QuoteUtf8(string value) => SymbolDisplay.FormatLiteral(value, quote: true) + "u8";
 
+    internal static void EmitInstanceConstruction(StringBuilder sb, TypeGenModel model, string indent, bool usePresenceFlags, string prefix = "return ")
+    {
+        sb.Append(indent).Append(prefix).Append("new ").Append(model.Fqn).Append('(');
+        var boundOrdinals = new bool[model.Properties.Length];
+
+        for (var i = 0; i < model.CtorParams.Length; i++)
+        {
+            if (i > 0)
+            {
+                sb.Append(", ");
+            }
+
+            var cp = model.CtorParams[i];
+            if (cp.PropertyOrdinal >= 0)
+            {
+                boundOrdinals[cp.PropertyOrdinal] = true;
+                var idx = cp.PropertyOrdinal.ToString(CultureInfo.InvariantCulture);
+                if (usePresenceFlags && cp.HasExplicitDefault)
+                {
+                    sb.Append("has").Append(idx).Append(" ? p").Append(idx).Append(" : ").Append(cp.DefaultLiteral);
+                }
+                else
+                {
+                    sb.Append('p').Append(idx);
+                }
+            }
+            else
+            {
+                sb.Append(cp.DefaultLiteral);
+            }
+        }
+
+        sb.Append(')');
+        EmitInitializerMembers(sb, model, boundOrdinals, indent);
+        sb.AppendLine(";");
+    }
+
     private static void EmitTypeInfoClass(StringBuilder sb, TypeGenModel model, string indent)
     {
         var i2 = indent + "    ";
@@ -248,6 +287,7 @@ internal static class CodeEmitter
         EmitReadMethods(sb, model, i2, i3);
         sb.AppendLine();
         Utf8CodeEmitter.EmitUtf8Members(sb, model, i2, i3);
+        BinaryV3CodeEmitter.EmitBinaryV3Members(sb, model, i2, i3);
 
         sb.Append(indent).AppendLine("}");
     }
@@ -501,6 +541,8 @@ internal static class CodeEmitter
             ScalarKind.Int64 => new WriteOp($"buffer.WriteInt64Unchecked({expr});", $"buffer.WriteInt64({expr});", 20),
             ScalarKind.NullableInt64 => new WriteOp($"buffer.WriteNullableInt64Unchecked({expr});", $"buffer.WriteNullableInt64({expr});", 20),
             ScalarKind.UInt64 => new WriteOp($"buffer.WriteUInt64Unchecked({expr});", $"buffer.WriteUInt64({expr});", 20),
+            ScalarKind.Decimal => new WriteOp($"buffer.WriteDecimalUnchecked({expr});", $"buffer.WriteDecimal({expr});", 32),
+            ScalarKind.NullableDecimal => new WriteOp($"buffer.WriteNullableDecimalUnchecked({expr});", $"buffer.WriteNullableDecimal({expr});", 32),
             ScalarKind.DateTime => new WriteOp($"buffer.WriteDateTimeUnchecked({expr});", $"buffer.WriteDateTime({expr});", 32),
             ScalarKind.NullableDateTime => new WriteOp($"buffer.WriteNullableDateTimeUnchecked({expr});", $"buffer.WriteNullableDateTime({expr});", 32),
             _ => new WriteOp(string.Empty, GetStandardWriteExpression(prop, expr, firstLit, onlyLit) + ";", 0),
@@ -755,43 +797,6 @@ internal static class CodeEmitter
         EmitInstanceConstruction(sb, model, indent, usePresenceFlags: true);
     }
 
-    private static void EmitInstanceConstruction(StringBuilder sb, TypeGenModel model, string indent, bool usePresenceFlags)
-    {
-        sb.Append(indent).Append("return new ").Append(model.Fqn).Append('(');
-        var boundOrdinals = new bool[model.Properties.Length];
-
-        for (var i = 0; i < model.CtorParams.Length; i++)
-        {
-            if (i > 0)
-            {
-                sb.Append(", ");
-            }
-
-            var cp = model.CtorParams[i];
-            if (cp.PropertyOrdinal >= 0)
-            {
-                boundOrdinals[cp.PropertyOrdinal] = true;
-                var idx = cp.PropertyOrdinal.ToString(CultureInfo.InvariantCulture);
-                if (usePresenceFlags && cp.HasExplicitDefault)
-                {
-                    sb.Append("has").Append(idx).Append(" ? p").Append(idx).Append(" : ").Append(cp.DefaultLiteral);
-                }
-                else
-                {
-                    sb.Append('p').Append(idx);
-                }
-            }
-            else
-            {
-                sb.Append(cp.DefaultLiteral);
-            }
-        }
-
-        sb.Append(')');
-        EmitInitializerMembers(sb, model, boundOrdinals, indent);
-        sb.AppendLine(";");
-    }
-
     private static void EmitInitializerMembers(StringBuilder sb, TypeGenModel model, bool[] boundOrdinals, string indent)
     {
         var anyMember = false;
@@ -847,6 +852,8 @@ internal static class CodeEmitter
     private static string GetReadExpression(PropertyGenModel prop, string fieldNameExpr, string nullableExpr) => prop.Kind switch
     {
         ScalarKind.String => $"reader.ReadString({fieldNameExpr}, {nullableExpr}, strict)!",
+        ScalarKind.Utf8String => $"reader.ReadUtf8String({fieldNameExpr}, strict)",
+        ScalarKind.NullableUtf8String => $"reader.ReadNullableUtf8String({fieldNameExpr}, {nullableExpr}, strict)",
         ScalarKind.Int32 => $"reader.ReadInt32({fieldNameExpr}, strict)",
         ScalarKind.NullableInt32 => $"reader.ReadNullableInt32({fieldNameExpr}, {nullableExpr}, strict)",
         ScalarKind.Int64 => $"reader.ReadInt64({fieldNameExpr}, strict)",

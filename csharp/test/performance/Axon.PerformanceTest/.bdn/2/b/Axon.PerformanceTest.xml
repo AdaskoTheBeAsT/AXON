@@ -1,0 +1,372 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Axon.PerformanceTest</name>
+    </assembly>
+    <members>
+        <member name="T:Axon.Performance.AxonNativeInteropBenchmarks">
+            <summary>
+            Head-to-head BenchmarkDotNet suite comparing Pure C# (<see cref="T:Axon.Utf8String"/> &amp; <see cref="T:System.String"/>)
+            against C# + x86-64 Assembly SIMD kernels bridged via <see cref="T:Axon.Native.AxonNativeLibrary"/>
+            (<c>AdaskoTheBeAsT.Interop.Unmanaged</c>).
+            </summary>
+        </member>
+        <member name="T:Axon.Performance.Employee">
+            <summary>
+            Small payload model (~100 bytes per record).
+            </summary>
+        </member>
+        <member name="T:Axon.Performance.GitHubRepo">
+            <summary>
+            Large payload model (~500 bytes per record).
+            </summary>
+        </member>
+        <member name="T:Axon.Performance.MetricRecord">
+            <summary>
+            Time series data model.
+            </summary>
+        </member>
+        <member name="T:Axon.Performance.Order">
+            <summary>
+            Medium payload model (~300 bytes per record).
+            </summary>
+        </member>
+        <member name="T:Axon.Performance.EmployeeSg">
+            <summary>
+            Generated TOON serialization methods.
+            </summary>
+        </member>
+        <member name="M:Axon.Performance.EmployeeSg.__ToonRegister">
+            <summary>Registers the generated methods with ToonSerializer.</summary>
+        </member>
+        <member name="P:Axon.Performance.EmployeeSg.ToonTypeInfo">
+            <summary>
+            The serialization code of this type for the <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/> overloads that take a
+            type info, which need no reflection (trimming and NativeAOT).
+            </summary>
+        </member>
+        <member name="M:Axon.Performance.EmployeeSg.Serialize(Axon.Performance.EmployeeSg,ToonNet.Core.Serialization.ToonSerializerOptions)">
+            <summary>
+            Converts an instance to a TOON document, with the same output as <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/>.
+            </summary>
+            <param name="value">The instance to serialize.</param>
+            <param name="options">Serialization options (defaults when null).</param>
+            <returns>A TOON document.</returns>
+        </member>
+        <member name="M:Axon.Performance.EmployeeSg.__ToonSerializeValue(Axon.Performance.EmployeeSg,ToonNet.Core.Serialization.ToonSerializerOptions,System.Int32)">
+            <summary>Used by generated code; call <c>Serialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.EmployeeSg.__ToonWriteFields(Axon.Performance.EmployeeSg,ToonNet.Core.Encoding.ToonWriter,System.Int32,System.Int32,System.Boolean,System.Int32)">
+            <summary>Used by generated code and ToonSerializer; call <c>Serialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.EmployeeSg.Deserialize(ToonNet.Core.Models.ToonDocument,ToonNet.Core.Serialization.ToonSerializerOptions)">
+            <summary>
+            Creates an instance from a TOON document, following the rules of <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/>.
+            </summary>
+            <param name="doc">The TOON document to deserialize.</param>
+            <param name="options">Deserialization options (defaults when null).</param>
+            <returns>A new instance populated from the document.</returns>
+        </member>
+        <member name="M:Axon.Performance.EmployeeSg.__ToonDeserializeValue(ToonNet.Core.Models.ToonValue,ToonNet.Core.Serialization.ToonSerializerOptions,System.Int32)">
+            <summary>Used by generated code; call <c>Deserialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.EmployeeSg.__ToonReadObject(ToonNet.Core.Serialization.ToonReader,ToonNet.Core.Serialization.ToonReaderValue@,System.Int32)">
+            <summary>Used by generated code and ToonSerializer; call <c>Deserialize</c> instead.</summary>
+        </member>
+        <member name="T:Axon.Performance.OrderSg">
+            <summary>
+            Generated TOON serialization methods.
+            </summary>
+        </member>
+        <member name="M:Axon.Performance.OrderSg.__ToonRegister">
+            <summary>Registers the generated methods with ToonSerializer.</summary>
+        </member>
+        <member name="P:Axon.Performance.OrderSg.ToonTypeInfo">
+            <summary>
+            The serialization code of this type for the <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/> overloads that take a
+            type info, which need no reflection (trimming and NativeAOT).
+            </summary>
+        </member>
+        <member name="M:Axon.Performance.OrderSg.Serialize(Axon.Performance.OrderSg,ToonNet.Core.Serialization.ToonSerializerOptions)">
+            <summary>
+            Converts an instance to a TOON document, with the same output as <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/>.
+            </summary>
+            <param name="value">The instance to serialize.</param>
+            <param name="options">Serialization options (defaults when null).</param>
+            <returns>A TOON document.</returns>
+        </member>
+        <member name="M:Axon.Performance.OrderSg.__ToonSerializeValue(Axon.Performance.OrderSg,ToonNet.Core.Serialization.ToonSerializerOptions,System.Int32)">
+            <summary>Used by generated code; call <c>Serialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.OrderSg.__ToonWriteFields(Axon.Performance.OrderSg,ToonNet.Core.Encoding.ToonWriter,System.Int32,System.Int32,System.Boolean,System.Int32)">
+            <summary>Used by generated code and ToonSerializer; call <c>Serialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.OrderSg.Deserialize(ToonNet.Core.Models.ToonDocument,ToonNet.Core.Serialization.ToonSerializerOptions)">
+            <summary>
+            Creates an instance from a TOON document, following the rules of <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/>.
+            </summary>
+            <param name="doc">The TOON document to deserialize.</param>
+            <param name="options">Deserialization options (defaults when null).</param>
+            <returns>A new instance populated from the document.</returns>
+        </member>
+        <member name="M:Axon.Performance.OrderSg.__ToonDeserializeValue(ToonNet.Core.Models.ToonValue,ToonNet.Core.Serialization.ToonSerializerOptions,System.Int32)">
+            <summary>Used by generated code; call <c>Deserialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.OrderSg.__ToonReadObject(ToonNet.Core.Serialization.ToonReader,ToonNet.Core.Serialization.ToonReaderValue@,System.Int32)">
+            <summary>Used by generated code and ToonSerializer; call <c>Deserialize</c> instead.</summary>
+        </member>
+        <member name="T:Axon.Performance.GitHubRepoSg">
+            <summary>
+            Generated TOON serialization methods.
+            </summary>
+        </member>
+        <member name="M:Axon.Performance.GitHubRepoSg.__ToonRegister">
+            <summary>Registers the generated methods with ToonSerializer.</summary>
+        </member>
+        <member name="P:Axon.Performance.GitHubRepoSg.ToonTypeInfo">
+            <summary>
+            The serialization code of this type for the <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/> overloads that take a
+            type info, which need no reflection (trimming and NativeAOT).
+            </summary>
+        </member>
+        <member name="M:Axon.Performance.GitHubRepoSg.Serialize(Axon.Performance.GitHubRepoSg,ToonNet.Core.Serialization.ToonSerializerOptions)">
+            <summary>
+            Converts an instance to a TOON document, with the same output as <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/>.
+            </summary>
+            <param name="value">The instance to serialize.</param>
+            <param name="options">Serialization options (defaults when null).</param>
+            <returns>A TOON document.</returns>
+        </member>
+        <member name="M:Axon.Performance.GitHubRepoSg.__ToonSerializeValue(Axon.Performance.GitHubRepoSg,ToonNet.Core.Serialization.ToonSerializerOptions,System.Int32)">
+            <summary>Used by generated code; call <c>Serialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.GitHubRepoSg.__ToonWriteFields(Axon.Performance.GitHubRepoSg,ToonNet.Core.Encoding.ToonWriter,System.Int32,System.Int32,System.Boolean,System.Int32)">
+            <summary>Used by generated code and ToonSerializer; call <c>Serialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.GitHubRepoSg.Deserialize(ToonNet.Core.Models.ToonDocument,ToonNet.Core.Serialization.ToonSerializerOptions)">
+            <summary>
+            Creates an instance from a TOON document, following the rules of <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/>.
+            </summary>
+            <param name="doc">The TOON document to deserialize.</param>
+            <param name="options">Deserialization options (defaults when null).</param>
+            <returns>A new instance populated from the document.</returns>
+        </member>
+        <member name="M:Axon.Performance.GitHubRepoSg.__ToonDeserializeValue(ToonNet.Core.Models.ToonValue,ToonNet.Core.Serialization.ToonSerializerOptions,System.Int32)">
+            <summary>Used by generated code; call <c>Deserialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.GitHubRepoSg.__ToonReadObject(ToonNet.Core.Serialization.ToonReader,ToonNet.Core.Serialization.ToonReaderValue@,System.Int32)">
+            <summary>Used by generated code and ToonSerializer; call <c>Deserialize</c> instead.</summary>
+        </member>
+        <member name="T:Axon.Performance.MetricRecordSg">
+            <summary>
+            Generated TOON serialization methods.
+            </summary>
+        </member>
+        <member name="M:Axon.Performance.MetricRecordSg.__ToonRegister">
+            <summary>Registers the generated methods with ToonSerializer.</summary>
+        </member>
+        <member name="P:Axon.Performance.MetricRecordSg.ToonTypeInfo">
+            <summary>
+            The serialization code of this type for the <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/> overloads that take a
+            type info, which need no reflection (trimming and NativeAOT).
+            </summary>
+        </member>
+        <member name="M:Axon.Performance.MetricRecordSg.Serialize(Axon.Performance.MetricRecordSg,ToonNet.Core.Serialization.ToonSerializerOptions)">
+            <summary>
+            Converts an instance to a TOON document, with the same output as <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/>.
+            </summary>
+            <param name="value">The instance to serialize.</param>
+            <param name="options">Serialization options (defaults when null).</param>
+            <returns>A TOON document.</returns>
+        </member>
+        <member name="M:Axon.Performance.MetricRecordSg.__ToonSerializeValue(Axon.Performance.MetricRecordSg,ToonNet.Core.Serialization.ToonSerializerOptions,System.Int32)">
+            <summary>Used by generated code; call <c>Serialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.MetricRecordSg.__ToonWriteFields(Axon.Performance.MetricRecordSg,ToonNet.Core.Encoding.ToonWriter,System.Int32,System.Int32,System.Boolean,System.Int32)">
+            <summary>Used by generated code and ToonSerializer; call <c>Serialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.MetricRecordSg.Deserialize(ToonNet.Core.Models.ToonDocument,ToonNet.Core.Serialization.ToonSerializerOptions)">
+            <summary>
+            Creates an instance from a TOON document, following the rules of <see cref="T:ToonNet.Core.Serialization.ToonSerializer"/>.
+            </summary>
+            <param name="doc">The TOON document to deserialize.</param>
+            <param name="options">Deserialization options (defaults when null).</param>
+            <returns>A new instance populated from the document.</returns>
+        </member>
+        <member name="M:Axon.Performance.MetricRecordSg.__ToonDeserializeValue(ToonNet.Core.Models.ToonValue,ToonNet.Core.Serialization.ToonSerializerOptions,System.Int32)">
+            <summary>Used by generated code; call <c>Deserialize</c> instead.</summary>
+        </member>
+        <member name="M:Axon.Performance.MetricRecordSg.__ToonReadObject(ToonNet.Core.Serialization.ToonReader,ToonNet.Core.Serialization.ToonReaderValue@,System.Int32)">
+            <summary>Used by generated code and ToonSerializer; call <c>Deserialize</c> instead.</summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.Boolean">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.Decimal">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.Double">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.EmployeeSg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.EmployeeUtf8Sg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.GitHubRepoSg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.GitHubRepoUtf8Sg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.MetricRecordSg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.NestedOrder">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.NestedOrderItem">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.NestedUser">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.OrderSg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.Utf8String">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.ListEmployeeSg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.ListEmployeeUtf8Sg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.ListGitHubRepoSg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.ListGitHubRepoUtf8Sg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.ListMetricRecordSg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.ListNestedOrder">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.ListNestedOrderItem">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.ListNestedUser">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.ListOrderSg">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.DateTime">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.NullableDateTime">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.Int32">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.Int64">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.String">
+            <summary>
+            Defines the source generated JSON serialization contract metadata for a given type.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.Default">
+            <summary>
+            The default <see cref="T:System.Text.Json.Serialization.JsonSerializerContext"/> associated with a default <see cref="T:System.Text.Json.JsonSerializerOptions"/> instance.
+            </summary>
+        </member>
+        <member name="P:Axon.Performance.PerfJsonContext.GeneratedSerializerOptions">
+            <summary>
+            The source-generated options associated with this context.
+            </summary>
+        </member>
+        <member name="M:Axon.Performance.PerfJsonContext.#ctor">
+            <inheritdoc/>
+        </member>
+        <member name="M:Axon.Performance.PerfJsonContext.#ctor(System.Text.Json.JsonSerializerOptions)">
+            <inheritdoc/>
+        </member>
+        <member name="M:Axon.Performance.PerfJsonContext.GetTypeInfo(System.Type)">
+            <inheritdoc/>
+        </member>
+        <member name="T:Axon.Performance.TestDataGenerator">
+            <summary>
+            Deterministic test data generator for benchmarks and real BPE token analysis.
+            </summary>
+        </member>
+        <member name="T:Axon.Performance.TokenCounter">
+            <summary>
+            Real BPE token counter backed by Microsoft.ML.Tokenizers (o200k_base and cl100k_base).
+            </summary>
+        </member>
+        <member name="T:Axon.Performance.TokenMetrics">
+            <summary>
+            Real BPE token metrics for a serialized payload.
+            </summary>
+        </member>
+    </members>
+</doc>

@@ -44,7 +44,7 @@ public static class AxonCompression
         {
             AxonCompressionAlgorithm.None => data.ToArray(),
             AxonCompressionAlgorithm.Brotli => CompressBrotli(data, ClampBrotliQuality(quality)),
-            AxonCompressionAlgorithm.GZip => CompressGZip(data, MapGZipLevel(quality)),
+            AxonCompressionAlgorithm.GZip => CompressGZip(data, quality),
 #if NET11_0_OR_GREATER
             AxonCompressionAlgorithm.Zstandard => CompressZstandard(data, quality),
 #endif
@@ -363,12 +363,14 @@ public static class AxonCompression
 
     private static int ClampBrotliQuality(int quality) => Math.Clamp(quality, 0, 11);
 
+#if !NET11_0_OR_GREATER
     private static CompressionLevel MapGZipLevel(int quality) => quality switch
     {
         <= 1 => CompressionLevel.Fastest,
         >= 9 => CompressionLevel.SmallestSize,
         _ => CompressionLevel.Optimal,
     };
+#endif
 
     private static byte[] CompressBrotli(ReadOnlySpan<byte> data, int quality)
     {
@@ -479,8 +481,27 @@ public static class AxonCompression
         }
     }
 
-    private static byte[] CompressGZip(ReadOnlySpan<byte> data, CompressionLevel level)
+    private static byte[] CompressGZip(ReadOnlySpan<byte> data, int quality)
     {
+#if NET11_0_OR_GREATER
+        var clamped = Math.Clamp(quality, 0, 9);
+        var maxLen = checked((int)GZipEncoder.GetMaxCompressedLength(data.Length));
+        var rented = ArrayPool<byte>.Shared.Rent(Math.Max(64, maxLen));
+        try
+        {
+            if (GZipEncoder.TryCompress(data, rented, out var written, clamped))
+            {
+                return rented.AsSpan(0, written).ToArray();
+            }
+
+            throw new InvalidDataException("GZip compression failed.");
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+#else
+        var level = MapGZipLevel(quality);
         using var ms = new MemoryStream(Math.Max(64, data.Length / 2));
         using (var gzip = new GZipStream(ms, level, leaveOpen: true))
         {
@@ -488,6 +509,7 @@ public static class AxonCompression
         }
 
         return ms.ToArray();
+#endif
     }
 
     private static byte[] DecompressGZip(ReadOnlySpan<byte> compressed)
@@ -508,6 +530,43 @@ public static class AxonCompression
         }
     }
 
+#if NET11_0_OR_GREATER
+    private static (byte[] Buffer, int Length) DecompressGZipToPooled(ReadOnlySpan<byte> compressed)
+    {
+        using var decoder = new GZipDecoder();
+        var buffer = ArrayPool<byte>.Shared.Rent(Math.Max(256, compressed.Length * 4));
+        var totalWritten = 0;
+        var remaining = compressed;
+
+        try
+        {
+            while (true)
+            {
+                var status = decoder.Decompress(remaining, buffer.AsSpan(totalWritten), out var consumed, out var written);
+                totalWritten += written;
+                remaining = remaining[consumed..];
+
+                if (status == OperationStatus.Done)
+                {
+                    return (buffer, totalWritten);
+                }
+
+                if (status == OperationStatus.DestinationTooSmall)
+                {
+                    buffer = GrowPooledBuffer(buffer, totalWritten);
+                    continue;
+                }
+
+                throw new InvalidDataException($"GZip decompression failed with status {status}.");
+            }
+        }
+        catch
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+            throw;
+        }
+    }
+#else
     private static (byte[] Buffer, int Length) DecompressGZipToPooled(ReadOnlySpan<byte> compressed)
     {
         var inputCopy = ArrayPool<byte>.Shared.Rent(compressed.Length);
@@ -545,6 +604,7 @@ public static class AxonCompression
             ArrayPool<byte>.Shared.Return(inputCopy);
         }
     }
+#endif
 
 #if NET11_0_OR_GREATER
     private static int CompressZstandardCore(

@@ -1,0 +1,224 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <ItemGroup>
+    <Reference Include="AdaskoTheBeAsT.Interop.Unmanaged">
+      <HintPath>C:\Users\adam_\.nuget\packages\adaskothebeast.interop.unmanaged\5.1.0\lib\net11.0\AdaskoTheBeAsT.Interop.Unmanaged.dll</HintPath>
+    </Reference>
+    <Reference Include="AutoFixture.AutoMoq">
+      <HintPath>C:\Users\adam_\.nuget\packages\autofixture.automoq\4.18.1\lib\netstandard2.0\AutoFixture.AutoMoq.dll</HintPath>
+    </Reference>
+    <Reference Include="AutoFixture">
+      <HintPath>C:\Users\adam_\.nuget\packages\autofixture\4.18.1\lib\netstandard2.0\AutoFixture.dll</HintPath>
+    </Reference>
+    <Reference Include="AutoFixture.SeedExtensions">
+      <HintPath>C:\Users\adam_\.nuget\packages\autofixture.seedextensions\4.18.1\lib\netstandard2.0\AutoFixture.SeedExtensions.dll</HintPath>
+    </Reference>
+    <Reference Include="AutoFixture.Xunit2">
+      <HintPath>C:\Users\adam_\.nuget\packages\autofixture.xunit2\4.18.1\lib\netstandard2.0\AutoFixture.Xunit2.dll</HintPath>
+    </Reference>
+    <Reference Include="AwesomeAssertions">
+      <HintPath>C:\Users\adam_\.nuget\packages\awesomeassertions\9.6.0\lib\net8.0\AwesomeAssertions.dll</HintPath>
+    </Reference>
+    <Reference Include="Axon">
+      <HintPath>D:\GitHub\AXON\csharp\test\performance\Axon.PerformanceTest\.bdn\2\a\bin\Axon\release_net11.0\Axon.dll</HintPath>
+    </Reference>
+    <Reference Include="Axon.Native">
+      <HintPath>D:\GitHub\AXON\csharp\test\performance\Axon.PerformanceTest\.bdn\2\a\bin\Axon.Native\release_net11.0\Axon.Native.dll</HintPath>
+    </Reference>
+    <Reference Include="Axon.PerformanceTest">
+      <HintPath>D:\GitHub\AXON\csharp\test\performance\Axon.PerformanceTest\.bdn\2\a\bin\Axon.PerformanceTest\release\Axon.PerformanceTest.dll</HintPath>
+    </Reference>
+    <Reference Include="Azure.Core">
+      <HintPath>C:\Users\adam_\.nuget\packages\azure.core\1.53.0\lib\net10.0\Azure.Core.dll</HintPath>
+    </Reference>
+    <Reference Include="Azure.Identity">
+      <HintPath>C:\Users\adam_\.nuget\packages\azure.identity\1.21.0\lib\net10.0\Azure.Identity.dll</HintPath>
+    </Reference>
+    <Reference Include="BenchmarkDotNet.Annotations">
+      <HintPath>C:\Users\adam_\.nuget\packages\benchmarkdotnet.annotations\0.16.0-preview.2\lib\netstandard2.0\BenchmarkDotNet.Annotations.dll</HintPath>
+    </Reference>
+    <Reference Include="BenchmarkDotNet">
+      <HintPath>C:\Users\adam_\.nuget\packages\benchmarkdotnet\0.16.0-preview.2\lib\net10.0\BenchmarkDotNet.dll</HintPath>
+    </Reference>
+    <Reference Include="Castle.Core">
+      <HintPath>C:\Users\adam_\.nuget\packages\castle.core\5.2.1\lib\net6.0\Castle.Core.dll</HintPath>
+    </Reference>
+    <Reference Include="CommandLine">
+      <HintPath>C:\Users\adam_\.nuget\packages\commandlineparser\2.9.1\lib\netstandard2.0\CommandLine.dll</HintPath>
+    </Reference>
+    <Reference Include="deniszykov.WebSocketListener">
+      <HintPath>C:\Users\adam_\.nuget\packages\deniszykov.websocketlistener\4.2.19\lib\netstandard2.0\deniszykov.WebSocketListener.dll</HintPath>
+    </Reference>
+    <Reference Include="Dia2Lib">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.diagnostics.tracing.traceevent\3.2.5\lib\netstandard2.0\Dia2Lib.dll</HintPath>
+    </Reference>
+    <Reference Include="Fare">
+      <HintPath>C:\Users\adam_\.nuget\packages\fare\2.1.1\lib\netstandard1.1\Fare.dll</HintPath>
+    </Reference>
+    <Reference Include="Gee.External.Capstone">
+      <HintPath>C:\Users\adam_\.nuget\packages\gee.external.capstone\2.3.0\lib\net7.0\Gee.External.Capstone.dll</HintPath>
+    </Reference>
+    <Reference Include="Iced">
+      <HintPath>C:\Users\adam_\.nuget\packages\iced\1.21.0\lib\netstandard2.1\Iced.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Bcl.AsyncInterfaces">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.bcl.asyncinterfaces\10.0.11\lib\netstandard2.1\Microsoft.Bcl.AsyncInterfaces.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.codeanalysis.csharp\5.12.0\lib\net10.0\Microsoft.CodeAnalysis.CSharp.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp.Scripting">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.codeanalysis.csharp.scripting\5.12.0\lib\net10.0\Microsoft.CodeAnalysis.CSharp.Scripting.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp.Workspaces">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.codeanalysis.csharp.workspaces\5.12.0\lib\net10.0\Microsoft.CodeAnalysis.CSharp.Workspaces.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.codeanalysis.common\5.12.0\lib\net10.0\Microsoft.CodeAnalysis.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.Scripting">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.codeanalysis.scripting.common\5.12.0\lib\net10.0\Microsoft.CodeAnalysis.Scripting.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.VisualBasic">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.codeanalysis.visualbasic\5.12.0\lib\net10.0\Microsoft.CodeAnalysis.VisualBasic.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.VisualBasic.Workspaces">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.codeanalysis.visualbasic.workspaces\5.12.0\lib\net10.0\Microsoft.CodeAnalysis.VisualBasic.Workspaces.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.Workspaces">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.codeanalysis.workspaces.common\5.12.0\lib\net10.0\Microsoft.CodeAnalysis.Workspaces.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Diagnostics.FastSerialization">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.diagnostics.tracing.traceevent\3.2.5\lib\netstandard2.0\Microsoft.Diagnostics.FastSerialization.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Diagnostics.NETCore.Client">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.diagnostics.netcore.client\0.2.661903\lib\net8.0\Microsoft.Diagnostics.NETCore.Client.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Diagnostics.Runtime">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.diagnostics.runtime\4.1.745802\lib\net10.0\Microsoft.Diagnostics.Runtime.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Diagnostics.Tracing.TraceEvent">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.diagnostics.tracing.traceevent\3.2.5\lib\netstandard2.0\Microsoft.Diagnostics.Tracing.TraceEvent.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Identity.Client">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.identity.client\4.83.1\lib\net8.0\Microsoft.Identity.Client.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Identity.Client.Extensions.Msal">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.identity.client.extensions.msal\4.83.1\lib\net8.0\Microsoft.Identity.Client.Extensions.Msal.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.IdentityModel.Abstractions">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.identitymodel.abstractions\8.14.0\lib\net9.0\Microsoft.IdentityModel.Abstractions.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.ML.Tokenizers.Data.Cl100kBase">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.ml.tokenizers.data.cl100kbase\3.0.0\lib\net8.0\Microsoft.ML.Tokenizers.Data.Cl100kBase.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.ML.Tokenizers.Data.O200kBase">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.ml.tokenizers.data.o200kbase\3.0.0\lib\net8.0\Microsoft.ML.Tokenizers.Data.O200kBase.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.ML.Tokenizers">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.ml.tokenizers\3.0.0\lib\net8.0\Microsoft.ML.Tokenizers.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.TestPlatform.CommunicationUtilities">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.testplatform.testhost\18.12.0\lib\net8.0\Microsoft.TestPlatform.CommunicationUtilities.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.TestPlatform.CoreUtilities">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.testplatform.testhost\18.12.0\lib\net8.0\Microsoft.TestPlatform.CoreUtilities.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.TestPlatform.CrossPlatEngine">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.testplatform.testhost\18.12.0\lib\net8.0\Microsoft.TestPlatform.CrossPlatEngine.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.TestPlatform.PlatformAbstractions">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.testplatform.testhost\18.12.0\lib\net8.0\Microsoft.TestPlatform.PlatformAbstractions.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.TestPlatform.Utilities">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.testplatform.testhost\18.12.0\lib\net8.0\Microsoft.TestPlatform.Utilities.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.VisualStudio.CodeCoverage.Shim">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.codecoverage\18.12.0\lib\net8.0\Microsoft.VisualStudio.CodeCoverage.Shim.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.VisualStudio.TestPlatform.Common">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.testplatform.testhost\18.12.0\lib\net8.0\Microsoft.VisualStudio.TestPlatform.Common.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.VisualStudio.TestPlatform.ObjectModel">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.testplatform.testhost\18.12.0\lib\net8.0\Microsoft.VisualStudio.TestPlatform.ObjectModel.dll</HintPath>
+    </Reference>
+    <Reference Include="Moq">
+      <HintPath>C:\Users\adam_\.nuget\packages\moq\4.21.0\lib\net6.0\Moq.dll</HintPath>
+    </Reference>
+    <Reference Include="Perfolizer">
+      <HintPath>C:\Users\adam_\.nuget\packages\perfolizer\0.7.5\lib\net6.0\Perfolizer.dll</HintPath>
+    </Reference>
+    <Reference Include="Pragmastat">
+      <HintPath>C:\Users\adam_\.nuget\packages\pragmastat\14.0.1\lib\net10.0\Pragmastat.dll</HintPath>
+    </Reference>
+    <Reference Include="SemanticComparison">
+      <HintPath>C:\Users\adam_\.nuget\packages\semanticcomparison\4.1.0\lib\netstandard2.0\SemanticComparison.dll</HintPath>
+    </Reference>
+    <Reference Include="SerializerFoundation">
+      <HintPath>C:\Users\adam_\.nuget\packages\serializerfoundation\0.2.1\lib\net10.0\SerializerFoundation.dll</HintPath>
+    </Reference>
+    <Reference Include="System.ClientModel">
+      <HintPath>C:\Users\adam_\.nuget\packages\system.clientmodel\1.10.0\lib\net10.0\System.ClientModel.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Composition.AttributedModel">
+      <HintPath>C:\Users\adam_\.nuget\packages\system.composition.attributedmodel\10.0.10\lib\net10.0\System.Composition.AttributedModel.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Composition.Convention">
+      <HintPath>C:\Users\adam_\.nuget\packages\system.composition.convention\10.0.10\lib\net10.0\System.Composition.Convention.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Composition.Hosting">
+      <HintPath>C:\Users\adam_\.nuget\packages\system.composition.hosting\10.0.10\lib\net10.0\System.Composition.Hosting.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Composition.Runtime">
+      <HintPath>C:\Users\adam_\.nuget\packages\system.composition.runtime\10.0.10\lib\net10.0\System.Composition.Runtime.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Composition.TypedParts">
+      <HintPath>C:\Users\adam_\.nuget\packages\system.composition.typedparts\10.0.10\lib\net10.0\System.Composition.TypedParts.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Diagnostics.EventLog">
+      <HintPath>C:\Users\adam_\.nuget\packages\system.diagnostics.eventlog\6.0.0\lib\net6.0\System.Diagnostics.EventLog.dll</HintPath>
+    </Reference>
+    <Reference Include="System.IO.Hashing">
+      <HintPath>C:\Users\adam_\.nuget\packages\system.io.hashing\10.0.1\lib\net10.0\System.IO.Hashing.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Memory.Data">
+      <HintPath>C:\Users\adam_\.nuget\packages\system.memory.data\10.0.3\lib\net10.0\System.Memory.Data.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Security.Cryptography.ProtectedData">
+      <HintPath>C:\Users\adam_\.nuget\packages\system.security.cryptography.protecteddata\4.5.0\ref\netstandard2.0\System.Security.Cryptography.ProtectedData.dll</HintPath>
+    </Reference>
+    <Reference Include="testhost">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.testplatform.testhost\18.12.0\lib\net8.0\testhost.dll</HintPath>
+    </Reference>
+    <Reference Include="Toon.DotNet">
+      <HintPath>C:\Users\adam_\.nuget\packages\toon.dotnet\4.1.1\lib\net11.0\Toon.DotNet.dll</HintPath>
+    </Reference>
+    <Reference Include="ToonEncoder">
+      <HintPath>C:\Users\adam_\.nuget\packages\toonencoder\2.0.0\lib\net10.0\ToonEncoder.dll</HintPath>
+    </Reference>
+    <Reference Include="ToonFormat">
+      <HintPath>C:\Users\adam_\.nuget\packages\toon.format\1.0.0\lib\net10.0\ToonFormat.dll</HintPath>
+    </Reference>
+    <Reference Include="ToonNet.Core">
+      <HintPath>C:\Users\adam_\.nuget\packages\toonnet.core\4.0.2\lib\net10.0\ToonNet.Core.dll</HintPath>
+    </Reference>
+    <Reference Include="TraceReloggerLib">
+      <HintPath>C:\Users\adam_\.nuget\packages\microsoft.diagnostics.tracing.traceevent\3.2.5\lib\netstandard2.0\TraceReloggerLib.dll</HintPath>
+    </Reference>
+    <Reference Include="xunit.abstractions">
+      <HintPath>C:\Users\adam_\.nuget\packages\xunit.abstractions\2.0.3\lib\netstandard2.0\xunit.abstractions.dll</HintPath>
+    </Reference>
+    <Reference Include="xunit.assert">
+      <HintPath>C:\Users\adam_\.nuget\packages\xunit.assert\2.9.3\lib\net6.0\xunit.assert.dll</HintPath>
+    </Reference>
+    <Reference Include="Xunit.Categories">
+      <HintPath>C:\Users\adam_\.nuget\packages\xunit.categories\3.0.1\lib\netstandard2.0\Xunit.Categories.dll</HintPath>
+    </Reference>
+    <Reference Include="xunit.core">
+      <HintPath>C:\Users\adam_\.nuget\packages\xunit.extensibility.core\2.9.3\lib\netstandard1.1\xunit.core.dll</HintPath>
+    </Reference>
+    <Reference Include="xunit.execution.dotnet">
+      <HintPath>C:\Users\adam_\.nuget\packages\xunit.extensibility.execution\2.9.3\lib\netstandard1.1\xunit.execution.dotnet.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

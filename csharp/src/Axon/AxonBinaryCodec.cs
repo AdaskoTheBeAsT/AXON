@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Axon;
@@ -14,10 +15,12 @@ internal static class AxonBinaryCodec
     public static int GetBitMaskByteLength(int bitCount) => (bitCount + 7) >> 3;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static void SetBit(Span<byte> mask, int index) => mask[index >> 3] |= (byte)(1 << (index & 7));
+    public static void SetBit(Span<byte> mask, int index) =>
+        Unsafe.Add(ref MemoryMarshal.GetReference(mask), index >> 3) |= (byte)(1 << (index & 7));
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool GetBit(ReadOnlySpan<byte> mask, int index) => (mask[index >> 3] & (1 << (index & 7))) != 0;
+    public static bool GetBit(ReadOnlySpan<byte> mask, int index) =>
+        (Unsafe.Add(ref MemoryMarshal.GetReference(mask), index >> 3) & (1 << (index & 7))) != 0;
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ulong ZigZagEncode(long value) => (ulong)((value << 1) ^ (value >> 63));
@@ -27,12 +30,21 @@ internal static class AxonBinaryCodec
 
     internal ref struct BinarySpanReader
     {
+        private readonly ReadOnlyMemory<byte> _memory;
         private readonly ReadOnlySpan<byte> _data;
         private int _pos;
 
         public BinarySpanReader(ReadOnlySpan<byte> data)
         {
+            _memory = default;
             _data = data;
+            _pos = 0;
+        }
+
+        public BinarySpanReader(ReadOnlyMemory<byte> memory)
+        {
+            _memory = memory;
+            _data = memory.Span;
             _pos = 0;
         }
 
@@ -40,11 +52,13 @@ internal static class AxonBinaryCodec
 
         public readonly ReadOnlySpan<byte> RemainingSpan => _data[_pos..];
 
+        public readonly ReadOnlyMemory<byte> RemainingMemory => _memory.IsEmpty ? default : _memory[_pos..];
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public byte ReadByte()
         {
             EnsureAvailable(1);
-            return _data[_pos++];
+            return Unsafe.Add(ref MemoryMarshal.GetReference(_data), _pos++);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -54,54 +68,42 @@ internal static class AxonBinaryCodec
         public short ReadInt16()
         {
             EnsureAvailable(2);
-            var val = BinaryPrimitives.ReadInt16LittleEndian(_data[_pos..]);
-            _pos += 2;
-            return val;
+            return AxonBinaryV3Fast.ReadInt16Unchecked(ref MemoryMarshal.GetReference(_data), ref _pos);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ushort ReadUInt16()
         {
             EnsureAvailable(2);
-            var val = BinaryPrimitives.ReadUInt16LittleEndian(_data[_pos..]);
-            _pos += 2;
-            return val;
+            return AxonBinaryV3Fast.ReadUInt16Unchecked(ref MemoryMarshal.GetReference(_data), ref _pos);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public int ReadInt32()
         {
             EnsureAvailable(4);
-            var val = BinaryPrimitives.ReadInt32LittleEndian(_data[_pos..]);
-            _pos += 4;
-            return val;
+            return AxonBinaryV3Fast.ReadInt32Unchecked(ref MemoryMarshal.GetReference(_data), ref _pos);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public uint ReadUInt32()
         {
             EnsureAvailable(4);
-            var val = BinaryPrimitives.ReadUInt32LittleEndian(_data[_pos..]);
-            _pos += 4;
-            return val;
+            return AxonBinaryV3Fast.ReadUInt32Unchecked(ref MemoryMarshal.GetReference(_data), ref _pos);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public long ReadInt64()
         {
             EnsureAvailable(8);
-            var val = BinaryPrimitives.ReadInt64LittleEndian(_data[_pos..]);
-            _pos += 8;
-            return val;
+            return AxonBinaryV3Fast.ReadInt64Unchecked(ref MemoryMarshal.GetReference(_data), ref _pos);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ulong ReadUInt64()
         {
             EnsureAvailable(8);
-            var val = BinaryPrimitives.ReadUInt64LittleEndian(_data[_pos..]);
-            _pos += 8;
-            return val;
+            return AxonBinaryV3Fast.ReadUInt64Unchecked(ref MemoryMarshal.GetReference(_data), ref _pos);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -113,86 +115,50 @@ internal static class AxonBinaryCodec
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Half ReadHalf() => BitConverter.UInt16BitsToHalf(ReadUInt16());
 
-        public decimal ReadDecimal()
-        {
-            EnsureAvailable(16);
-            var src = _data[_pos..];
-            Span<int> bits =
-            [
-                BinaryPrimitives.ReadInt32LittleEndian(src),
-                BinaryPrimitives.ReadInt32LittleEndian(src[4..]),
-                BinaryPrimitives.ReadInt32LittleEndian(src[8..]),
-                BinaryPrimitives.ReadInt32LittleEndian(src[12..]),
-            ];
-            _pos += 16;
-            return new decimal(bits);
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public decimal ReadDecimal() =>
+            AxonBinaryV3Fast.ReadDecimal(ref MemoryMarshal.GetReference(_data), _data.Length, ref _pos);
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Guid ReadGuid()
         {
             EnsureAvailable(16);
-            var guid = new Guid(_data.Slice(_pos, 16));
-            _pos += 16;
-            return guid;
+            return AxonBinaryV3Fast.ReadGuidUnchecked(ref MemoryMarshal.GetReference(_data), ref _pos);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public uint ReadVarUInt32()
-        {
-            uint result = 0;
-            var shift = 0;
-            while (shift < 35)
-            {
-                var b = ReadByte();
-                result |= (uint)(b & 0x7F) << shift;
-                if ((b & 0x80) == 0)
-                {
-                    return result;
-                }
-
-                shift += 7;
-            }
-
-            throw new AxonParseException("Malformed varint32 in AXON binary stream.");
-        }
+        public uint ReadVarUInt32() =>
+            AxonBinaryV3Fast.ReadVarUInt32(ref MemoryMarshal.GetReference(_data), _data.Length, ref _pos);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public ulong ReadVarUInt64()
-        {
-            ulong result = 0;
-            var shift = 0;
-            while (shift < 70)
-            {
-                var b = ReadByte();
-                result |= (ulong)(b & 0x7F) << shift;
-                if ((b & 0x80) == 0)
-                {
-                    return result;
-                }
-
-                shift += 7;
-            }
-
-            throw new AxonParseException("Malformed varint64 in AXON binary stream.");
-        }
+        public ulong ReadVarUInt64() =>
+            AxonBinaryV3Fast.ReadVarUInt64(ref MemoryMarshal.GetReference(_data), _data.Length, ref _pos);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public long ReadZigZagInt64() => ZigZagDecode(ReadVarUInt64());
+        public long ReadZigZagInt64() =>
+            AxonBinaryV3Fast.ReadZigZagInt64(ref MemoryMarshal.GetReference(_data), _data.Length, ref _pos);
 
-        public string ReadUtf8String()
-        {
-            var byteLen = checked((int)ReadVarUInt32());
-            if (byteLen == 0)
-            {
-                return string.Empty;
-            }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void DecodeDeltaInt32Chunk(scoped Span<int> destination, ref long previous) =>
+            _pos += AxonSimdKernels.DecodeDeltaVarInt32(_data[_pos..], destination, ref previous);
 
-            EnsureAvailable(byteLen);
-            var str = Encoding.UTF8.GetString(_data.Slice(_pos, byteLen));
-            _pos += byteLen;
-            return str;
-        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public string ReadUtf8String() =>
+            AxonBinaryV3Fast.ReadUtf8String(ref MemoryMarshal.GetReference(_data), _data.Length, ref _pos);
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public ReadOnlySpan<byte> ReadUtf8StringSpan() =>
+            AxonBinaryV3Fast.ReadUtf8StringSpan(ref MemoryMarshal.GetReference(_data), _data.Length, ref _pos);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void SkipUtf8String() =>
+            AxonBinaryV3Fast.SkipUtf8String(ref MemoryMarshal.GetReference(_data), _data.Length, ref _pos);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Utf8String ReadUtf8StringValue() =>
+            AxonBinaryV3Fast.ReadUtf8StringValue(_memory, ref MemoryMarshal.GetReference(_data), _data.Length, ref _pos);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ReadOnlySpan<byte> ReadSlice(int count)
         {
             EnsureAvailable(count);
@@ -201,6 +167,7 @@ internal static class AxonBinaryCodec
             return slice;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void SkipBytes(int count)
         {
             EnsureAvailable(count);
@@ -208,13 +175,8 @@ internal static class AxonBinaryCodec
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private readonly void EnsureAvailable(int count)
-        {
-            if (count < 0 || _pos + count > _data.Length)
-            {
-                throw new AxonParseException("Unexpected end of AXON binary payload.");
-            }
-        }
+        private readonly void EnsureAvailable(int count) =>
+            AxonBinaryV3Fast.EnsureAvailable(_pos, count, _data.Length);
     }
 
     internal sealed class PooledByteWriter : IDisposable
@@ -233,6 +195,9 @@ internal static class AxonBinaryCodec
         public ReadOnlySpan<byte> WrittenSpan => _buffer.AsSpan(0, _pos);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public ReadOnlySpan<byte> WrittenSpanFrom(int offset) => _buffer.AsSpan(offset, _pos - offset);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void EnsureCapacity(int additional)
         {
             var required = _pos + additional;
@@ -243,10 +208,28 @@ internal static class AxonBinaryCodec
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Advance(int count) => _pos += count;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Span<byte> GetSpan(int sizeHint)
+        {
+            EnsureCapacity(sizeHint);
+            return _buffer.AsSpan(_pos);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void PatchHeaderBytes(byte b0, byte b1)
+        {
+            ref var dst = ref MemoryMarshal.GetArrayDataReference(_buffer);
+            dst = b0;
+            Unsafe.Add(ref dst, 1) = b1;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteByte(byte value)
         {
             EnsureCapacity(1);
-            _buffer[_pos++] = value;
+            Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), _pos++) = value;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -256,48 +239,42 @@ internal static class AxonBinaryCodec
         public void WriteInt16(short value)
         {
             EnsureCapacity(2);
-            BinaryPrimitives.WriteInt16LittleEndian(_buffer.AsSpan(_pos), value);
-            _pos += 2;
+            AxonBinaryV3Fast.WriteInt16At(ref MemoryMarshal.GetArrayDataReference(_buffer), ref _pos, value);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteUInt16(ushort value)
         {
             EnsureCapacity(2);
-            BinaryPrimitives.WriteUInt16LittleEndian(_buffer.AsSpan(_pos), value);
-            _pos += 2;
+            AxonBinaryV3Fast.WriteUInt16At(ref MemoryMarshal.GetArrayDataReference(_buffer), ref _pos, value);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteInt32(int value)
         {
             EnsureCapacity(4);
-            BinaryPrimitives.WriteInt32LittleEndian(_buffer.AsSpan(_pos), value);
-            _pos += 4;
+            AxonBinaryV3Fast.WriteInt32At(ref MemoryMarshal.GetArrayDataReference(_buffer), ref _pos, value);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteUInt32(uint value)
         {
             EnsureCapacity(4);
-            BinaryPrimitives.WriteUInt32LittleEndian(_buffer.AsSpan(_pos), value);
-            _pos += 4;
+            AxonBinaryV3Fast.WriteUInt32At(ref MemoryMarshal.GetArrayDataReference(_buffer), ref _pos, value);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteInt64(long value)
         {
             EnsureCapacity(8);
-            BinaryPrimitives.WriteInt64LittleEndian(_buffer.AsSpan(_pos), value);
-            _pos += 8;
+            AxonBinaryV3Fast.WriteInt64At(ref MemoryMarshal.GetArrayDataReference(_buffer), ref _pos, value);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteUInt64(ulong value)
         {
             EnsureCapacity(8);
-            BinaryPrimitives.WriteUInt64LittleEndian(_buffer.AsSpan(_pos), value);
-            _pos += 8;
+            AxonBinaryV3Fast.WriteUInt64At(ref MemoryMarshal.GetArrayDataReference(_buffer), ref _pos, value);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -309,54 +286,55 @@ internal static class AxonBinaryCodec
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteHalf(Half value) => WriteUInt16(BitConverter.HalfToUInt16Bits(value));
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteDecimal(decimal value)
         {
-            Span<int> bits = stackalloc int[4];
-            _ = decimal.GetBits(value, bits);
             EnsureCapacity(16);
-            var dst = _buffer.AsSpan(_pos);
-            BinaryPrimitives.WriteInt32LittleEndian(dst, bits[0]);
-            BinaryPrimitives.WriteInt32LittleEndian(dst[4..], bits[1]);
-            BinaryPrimitives.WriteInt32LittleEndian(dst[8..], bits[2]);
-            BinaryPrimitives.WriteInt32LittleEndian(dst[12..], bits[3]);
-            _pos += 16;
+            AxonBinaryV3Fast.WriteDecimalAt(ref MemoryMarshal.GetArrayDataReference(_buffer), ref _pos, value);
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteGuid(Guid value)
         {
             EnsureCapacity(16);
-            _ = value.TryWriteBytes(_buffer.AsSpan(_pos, 16));
-            _pos += 16;
+            AxonBinaryV3Fast.WriteGuidAt(ref MemoryMarshal.GetArrayDataReference(_buffer), ref _pos, value);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteVarUInt32(uint value)
         {
             EnsureCapacity(5);
-            while (value >= 0x80U)
-            {
-                _buffer[_pos++] = (byte)(value | 0x80U);
-                value >>= 7;
-            }
-
-            _buffer[_pos++] = (byte)value;
+            AxonBinaryV3Fast.WriteVarUInt32At(ref MemoryMarshal.GetArrayDataReference(_buffer), ref _pos, value);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteVarUInt64(ulong value)
         {
             EnsureCapacity(10);
-            while (value >= 0x80UL)
+            ref var buf = ref MemoryMarshal.GetArrayDataReference(_buffer);
+            if (value < 0x80UL)
             {
-                _buffer[_pos++] = (byte)(value | 0x80UL);
-                value >>= 7;
+                Unsafe.Add(ref buf, _pos++) = (byte)value;
+                return;
             }
 
-            _buffer[_pos++] = (byte)value;
+            WriteVarUInt64MultiByte(ref buf, value);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void WriteZigZagInt64(long value) => WriteVarUInt64(ZigZagEncode(value));
+        public void WriteZigZagInt64(long value)
+        {
+            EnsureCapacity(10);
+            AxonBinaryV3Fast.WriteZigZagInt64At(ref MemoryMarshal.GetArrayDataReference(_buffer), ref _pos, value);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void WriteDeltaInt32Chunk(ReadOnlySpan<int> chunk, ref long previous)
+        {
+            var maxBytes = chunk.Length * 5;
+            EnsureCapacity(maxBytes);
+            _pos += AxonSimdKernels.EncodeDeltaVarInt32(chunk, _buffer.AsSpan(_pos, maxBytes), ref previous);
+        }
 
         public void WriteUtf8String(string value)
         {
@@ -366,29 +344,71 @@ internal static class AxonBinaryCodec
                 return;
             }
 
+            if (value.Length <= 42)
+            {
+                var maxBytes = (value.Length * 3) + 1;
+                EnsureCapacity(maxBytes);
+                var written = Encoding.UTF8.GetBytes(value.AsSpan(), _buffer.AsSpan(_pos + 1, maxBytes - 1));
+                Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), _pos) = (byte)written;
+                _pos += written + 1;
+                return;
+            }
+
             var byteCount = Encoding.UTF8.GetByteCount(value);
-            WriteVarUInt32((uint)byteCount);
-            EnsureCapacity(byteCount);
-            _pos += Encoding.UTF8.GetBytes(value, _buffer.AsSpan(_pos, byteCount));
+            EnsureCapacity(byteCount + 5);
+            AxonBinaryV3Fast.WriteVarUInt32At(ref MemoryMarshal.GetArrayDataReference(_buffer), ref _pos, (uint)byteCount);
+            _pos += Encoding.UTF8.GetBytes(value.AsSpan(), _buffer.AsSpan(_pos, byteCount));
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void WriteUtf8Bytes(ReadOnlySpan<byte> utf8)
+        {
+            var len = utf8.Length;
+            if (len == 0)
+            {
+                WriteByte(0);
+                return;
+            }
+
+            EnsureCapacity(len + 5);
+            ref var buf = ref MemoryMarshal.GetArrayDataReference(_buffer);
+            AxonBinaryV3Fast.WriteVarUInt32At(ref buf, ref _pos, (uint)len);
+            Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref buf, _pos), ref MemoryMarshal.GetReference(utf8), (uint)len);
+            _pos += len;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void WriteBytes(ReadOnlySpan<byte> bytes)
         {
-            if (bytes.IsEmpty)
+            var len = bytes.Length;
+            if (len == 0)
             {
                 return;
             }
 
-            EnsureCapacity(bytes.Length);
-            bytes.CopyTo(_buffer.AsSpan(_pos));
-            _pos += bytes.Length;
+            EnsureCapacity(len);
+            Unsafe.CopyBlockUnaligned(
+                ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), _pos),
+                ref MemoryMarshal.GetReference(bytes),
+                (uint)len);
+            _pos += len;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public Span<byte> ReserveZeroed(int count)
         {
             EnsureCapacity(count);
             var slice = _buffer.AsSpan(_pos, count);
             slice.Clear();
+            _pos += count;
+            return slice;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public Span<byte> ReserveUninitialized(int count)
+        {
+            EnsureCapacity(count);
+            var slice = _buffer.AsSpan(_pos, count);
             _pos += count;
             return slice;
         }
@@ -403,6 +423,18 @@ internal static class AxonBinaryCodec
                 _buffer = [];
                 ArrayPool<byte>.Shared.Return(buf);
             }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void WriteVarUInt64MultiByte(ref byte buf, ulong value)
+        {
+            while (value >= 0x80UL)
+            {
+                Unsafe.Add(ref buf, _pos++) = (byte)((value & 0x7FUL) | 0x80UL);
+                value >>= 7;
+            }
+
+            Unsafe.Add(ref buf, _pos++) = (byte)value;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

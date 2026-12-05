@@ -1,0 +1,8 @@
+`Readings[6,v2@250301](id:I+,service[gateway,worker],region=eu-west,at:T+,load:F,ok:B=1,note?=_)
+100,0,,0+28800,.25
+,1,,60,.5
+,0,,,^
+,1,,,.75,0,"queue|retry, full"
+2,0,,,.5
+,1,,120,.25
+~

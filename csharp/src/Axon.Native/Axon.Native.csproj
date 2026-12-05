@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <Version>2.0.0</Version>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AdaskoTheBeAsT.Interop.Unmanaged" Version="5.1.0" />
+    <ProjectReference Include="..\Axon\Axon.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('..\..\..\assembler\build\axon_asm.dll')">
+    <Content Include="..\..\..\assembler\build\axon_asm.dll"
+             Link="axon_asm.dll"
+             CopyToOutputDirectory="PreserveNewest"
+             Pack="true"
+             PackagePath="runtimes\win-x64\native\" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('..\..\..\assembler\build-debian\libaxon_asm.so')">
+    <Content Include="..\..\..\assembler\build-debian\libaxon_asm.so"
+             Link="runtimes\linux-x64\native\libaxon_asm.so"
+             CopyToOutputDirectory="PreserveNewest"
+             Pack="true"
+             PackagePath="runtimes\linux-x64\native\" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('..\..\..\assembler\build-alpine\libaxon_asm.so')">
+    <Content Include="..\..\..\assembler\build-alpine\libaxon_asm.so"
+             Link="runtimes\linux-musl-x64\native\libaxon_asm.so"
+             CopyToOutputDirectory="PreserveNewest"
+             Pack="true"
+             PackagePath="runtimes\linux-musl-x64\native\" />
+  </ItemGroup>
+
+</Project>

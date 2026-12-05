@@ -80,6 +80,18 @@ public static class TestDataGenerator
             Active = e.Active,
         }).ToList();
 
+    public static List<EmployeeUtf8Sg> GenerateEmployeesUtf8Sg(int count, int seed = 42) =>
+        GenerateEmployees(count, seed).Select(e => new EmployeeUtf8Sg
+        {
+            Id = e.Id,
+            Name = Utf8String.FromString(e.Name),
+            Email = Utf8String.FromString(e.Email),
+            Department = Utf8String.FromString(e.Department),
+            Salary = e.Salary,
+            YearsExperience = e.YearsExperience,
+            Active = e.Active,
+        }).ToList();
+
     public static List<Order> GenerateOrders(int count, int seed = 42)
     {
         var random = new Random(seed);
@@ -220,6 +232,33 @@ public static class TestDataGenerator
             Language = r.Language,
             DefaultBranch = r.DefaultBranch,
             License = r.License,
+            Stars = r.Stars,
+            Forks = r.Forks,
+            Watchers = r.Watchers,
+            OpenIssues = r.OpenIssues,
+            Size = r.Size,
+            Private = r.Private,
+            Fork = r.Fork,
+            Archived = r.Archived,
+            Disabled = r.Disabled,
+            CreatedAt = r.CreatedAt,
+            UpdatedAt = r.UpdatedAt,
+            PushedAt = r.PushedAt,
+        }).ToList();
+
+    public static List<GitHubRepoUtf8Sg> GenerateReposUtf8Sg(int count, int seed = 42) =>
+        GenerateRepos(count, seed).Select(r => new GitHubRepoUtf8Sg
+        {
+            Id = r.Id,
+            Name = Utf8String.FromString(r.Name),
+            FullName = Utf8String.FromString(r.FullName),
+            Description = Utf8String.FromString(r.Description),
+            Url = Utf8String.FromString(r.Url),
+            HtmlUrl = Utf8String.FromString(r.HtmlUrl),
+            CloneUrl = Utf8String.FromString(r.CloneUrl),
+            Language = Utf8String.FromString(r.Language),
+            DefaultBranch = Utf8String.FromString(r.DefaultBranch),
+            License = Utf8String.FromString(r.License),
             Stars = r.Stars,
             Forks = r.Forks,
             Watchers = r.Watchers,

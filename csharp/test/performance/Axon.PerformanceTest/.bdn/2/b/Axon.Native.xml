@@ -1,0 +1,342 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>Axon.Native</name>
+    </assembly>
+    <members>
+        <member name="T:Axon.Native.AxonCpuCapabilities">
+            <summary>
+            Hardware capability flags detected by the AXON x86-64 assembly <c>CPUID</c> + <c>XGETBV</c> probe.
+            Passing a subset of flags to native kernels safely restricts dispatch to that ISA tier.
+            </summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.None">
+            <summary>No SIMD extensions enabled (forces pure scalar x86-64 path).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Sse2">
+            <summary>SSE2 (CPUID.1:EDX[26]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Ssse3">
+            <summary>SSSE3 (CPUID.1:ECX[9]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Sse41">
+            <summary>SSE4.1 (CPUID.1:ECX[19]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Sse42">
+            <summary>SSE4.2 (CPUID.1:ECX[20]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Popcnt">
+            <summary>Hardware POPCNT (CPUID.1:ECX[23]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Pclmulqdq">
+            <summary>PCLMULQDQ carry-less multiply (CPUID.1:ECX[1]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Avx">
+            <summary>AVX with OS XCR0 YMM state enabled (CPUID.1:ECX[28] + XGETBV).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Avx2">
+            <summary>AVX2 with OS XCR0 YMM state enabled (CPUID.7.0:EBX[5] + XGETBV).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Bmi1">
+            <summary>BMI1 (<c>tzcnt</c>, <c>blsr</c>; CPUID.7.0:EBX[3]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Bmi2">
+            <summary>BMI2 (<c>pext</c>, <c>pdep</c>; CPUID.7.0:EBX[8]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Fma">
+            <summary>FMA3 with OS AVX state enabled (CPUID.1:ECX[12]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Avx512F">
+            <summary>AVX-512 Foundation with OS ZMM/opmask state enabled (CPUID.7.0:EBX[16] + XGETBV).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Avx512Bw">
+            <summary>AVX-512 Byte and Word instructions (CPUID.7.0:EBX[30] + XGETBV).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Avx512Vl">
+            <summary>AVX-512 Vector Length extensions (CPUID.7.0:EBX[31] + XGETBV).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Avx512Vbmi">
+            <summary>AVX-512 Vector Byte Manipulation Instructions (CPUID.7.0:ECX[1] + XGETBV).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.AvxVnni">
+            <summary>Intel AVX-VNNI (CPUID.7.1:EAX[4]; Alder Lake / Raptor Lake).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.AmdLzcnt">
+            <summary>AMD ABM / LZCNT and Intel Haswell+ LZCNT (CPUID.80000001h:ECX[5]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.AmdSse4a">
+            <summary>AMD-specific SSE4a extension (CPUID.80000001h:ECX[6]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.AmdPrefetchw">
+            <summary>AMD/Intel PREFETCHW / 3DNowPrefetch (CPUID.80000001h:ECX[8]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.IntelHybrid">
+            <summary>Intel Hybrid P+E core architecture (CPUID.7.0:EDX[15]).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuCapabilities.Auto">
+            <summary>All known Intel and AMD capability flags (auto-selects highest hardware-supported ISA tier).</summary>
+        </member>
+        <member name="T:Axon.Native.AxonCpuInfo">
+            <summary>
+            Managed representation of the hardware capabilities reported by <c>axon_asm_detect_cpu</c>.
+            </summary>
+        </member>
+        <member name="M:Axon.Native.AxonCpuInfo.#ctor(Axon.Native.AxonCpuVendor,Axon.Native.AxonIsaTier,Axon.Native.AxonCpuCapabilities,System.UInt32,System.UInt32,System.UInt32,System.String,System.String)">
+            <summary>
+            Managed representation of the hardware capabilities reported by <c>axon_asm_detect_cpu</c>.
+            </summary>
+        </member>
+        <member name="T:Axon.Native.AxonCpuVendor">
+            <summary>
+            CPU vendor identifier detected via native x86-64 <c>CPUID</c> leaf 0.
+            </summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuVendor.Unknown">
+            <summary>Unrecognized or non-Intel/AMD x86-64 vendor.</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuVendor.Intel">
+            <summary>Intel Corporation (<c>GenuineIntel</c>).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonCpuVendor.Amd">
+            <summary>Advanced Micro Devices, Inc. (<c>AuthenticAMD</c>).</summary>
+        </member>
+        <member name="T:Axon.Native.AxonIsaTier">
+            <summary>
+            Active SIMD ISA execution tier selected by the AXON x86-64 assembly dispatcher.
+            </summary>
+        </member>
+        <member name="F:Axon.Native.AxonIsaTier.Scalar">
+            <summary>Scalar 1-byte-per-iteration fallback.</summary>
+        </member>
+        <member name="F:Axon.Native.AxonIsaTier.Sse42">
+            <summary>SSE4.2 16-byte-per-iteration XMM SIMD path.</summary>
+        </member>
+        <member name="F:Axon.Native.AxonIsaTier.Avx2">
+            <summary>AVX2 + BMI1 + POPCNT 32-byte-per-iteration YMM SIMD path (Intel Raptor Lake / AMD Zen 2–3).</summary>
+        </member>
+        <member name="F:Axon.Native.AxonIsaTier.Avx512">
+            <summary>AVX-512BW + VL 64-byte-per-iteration ZMM SIMD path (AMD Zen 4–5 / Intel Xeon &amp; Ice Lake+).</summary>
+        </member>
+        <member name="T:Axon.Native.AxonNativeHandles">
+            <summary>
+            Process-pinned native handle bundle holding the <see cref="T:AdaskoTheBeAsT.Interop.Unmanaged.SafeLibraryHandle"/> loaded via
+            <see cref="T:AdaskoTheBeAsT.Interop.Unmanaged.UnmanagedLibrary"/> and zero-overhead <c>delegate* unmanaged[Cdecl, SuppressGCTransition]</c> export pointers.
+            Supports both Windows (<c>axon_asm.dll</c>) and Linux (<c>libaxon_asm.so</c> on glibc and musl/Alpine).
+            </summary>
+        </member>
+        <member name="T:Axon.Native.AxonNativeLibrary">
+            <summary>
+            High-performance cross-platform managed bridge to the AXON x86-64 assembly SIMD library
+            (<c>axon_asm.dll</c> on Windows, <c>libaxon_asm.so</c> on Linux glibc and musl/Alpine),
+            built on top of <c>AdaskoTheBeAsT.Interop.Unmanaged</c> (<see cref="T:AdaskoTheBeAsT.Interop.Unmanaged.UnmanagedLibrary"/>,
+            <see cref="T:AdaskoTheBeAsT.Interop.Unmanaged.PinnedLibraryCache`2"/>, <see cref="T:AdaskoTheBeAsT.Interop.Unmanaged.UnmanagedScratchBuffer"/>,
+            and <see cref="T:AdaskoTheBeAsT.Interop.Unmanaged.NativeExecutionGuard"/>).
+            </summary>
+        </member>
+        <member name="P:Axon.Native.AxonNativeLibrary.CachedLibraryCount">
+            <summary>
+            Gets the number of process-pinned native module instances currently cached.
+            </summary>
+        </member>
+        <member name="P:Axon.Native.AxonNativeLibrary.CpuInfo">
+            <summary>
+            Gets hardware CPU vendor, brand string, capability flags, and best ISA tier detected via native <c>CPUID</c>.
+            </summary>
+        </member>
+        <member name="P:Axon.Native.AxonNativeLibrary.ModuleBaseAddress">
+            <summary>
+            Gets the mapped Windows PE base address of the loaded <c>axon_asm.dll</c> module (<c>0</c> on Linux/macOS).
+            </summary>
+        </member>
+        <member name="P:Axon.Native.AxonNativeLibrary.LoadedFilePath">
+            <summary>
+            Gets the full loaded filesystem path of the native library.
+            </summary>
+        </member>
+        <member name="P:Axon.Native.AxonNativeLibrary.NativeVersion">
+            <summary>
+            Gets the packed semantic version returned by <c>axon_asm_version</c> (<c>0x00020000</c> for v2.0.0).
+            </summary>
+        </member>
+        <member name="P:Axon.Native.AxonNativeLibrary.ActiveCapabilityFlags">
+            <summary>
+            Gets or sets the capability bitmask passed to native kernels when callers omit an override.
+            Defaults to <see cref="F:Axon.Native.AxonCpuCapabilities.Auto"/>.
+            </summary>
+        </member>
+        <member name="P:Axon.Native.AxonNativeLibrary.ActiveIsaTier">
+            <summary>
+            Gets the effective <see cref="T:Axon.Native.AxonIsaTier"/> currently active for <see cref="P:Axon.Native.AxonNativeLibrary.ActiveCapabilityFlags"/>.
+            </summary>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.Load(System.String,Axon.Native.AxonCpuCapabilities,System.Int32)">
+            <summary>
+            Loads (or retrieves from <see cref="T:AdaskoTheBeAsT.Interop.Unmanaged.PinnedLibraryCache`2"/>) the AXON x86-64 assembly library.
+            </summary>
+            <param name="libraryPath">Optional explicit path to <c>axon_asm.dll</c> / <c>libaxon_asm.so</c>; probes app base directory and repo build folders if omitted.</param>
+            <param name="capabilityFlags">Optional capability restriction mask (defaults to <see cref="F:Axon.Native.AxonCpuCapabilities.Auto"/>).</param>
+            <param name="scratchBufferBytes">Size in bytes of the reusable <see cref="T:AdaskoTheBeAsT.Interop.Unmanaged.UnmanagedScratchBuffer"/>.</param>
+            <returns>An <see cref="T:Axon.Native.AxonNativeLibrary"/> instance ready for SIMD kernel calls.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.SelectIsaTier(Axon.Native.AxonCpuCapabilities)">
+            <summary>
+            Resolves which <see cref="T:Axon.Native.AxonIsaTier"/> the native assembly dispatcher will execute for <paramref name="requestedFlags"/>.
+            </summary>
+            <param name="requestedFlags">Requested CPU capability mask.</param>
+            <returns>The effective hardware-intersected ISA tier.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.DetectCpu">
+            <summary>
+            Re-runs the native <c>CPUID</c> + <c>XGETBV</c> probe inside <see cref="T:AdaskoTheBeAsT.Interop.Unmanaged.NativeExecutionGuard"/>.
+            </summary>
+            <returns>Detected processor vendor, brand string, capabilities, and best ISA tier.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.FindLineEnd(System.ReadOnlySpan{System.Byte},System.Nullable{Axon.Native.AxonCpuCapabilities})">
+            <summary>
+            Finds the byte offset of the next <c>'\n'</c> in <paramref name="utf8"/> using SSE4.2 / AVX2 / AVX-512BW.
+            </summary>
+            <param name="utf8">UTF-8 input bytes to scan.</param>
+            <param name="overrideFlags">Optional ISA capability override for this call.</param>
+            <returns>Zero-based byte offset of the newline, or <c>utf8.Length</c> if absent.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.NeedsEscape(System.ReadOnlySpan{System.Byte},System.Byte,System.Nullable{Axon.Native.AxonCpuCapabilities})">
+            <summary>
+            Checks whether <paramref name="utf8"/> contains <paramref name="delimiter"/>, quotes, backslashes, or control chars.
+            </summary>
+            <param name="utf8">UTF-8 input bytes to inspect.</param>
+            <param name="delimiter">Field delimiter byte (default <c>'|'</c>).</param>
+            <param name="overrideFlags">Optional ISA capability override for this call.</param>
+            <returns><see langword="true"/> if escaping or quoting is needed; otherwise <see langword="false"/>.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.CopyIfClean(System.ReadOnlySpan{System.Byte},System.Byte,System.Span{System.Byte},System.Nullable{Axon.Native.AxonCpuCapabilities})">
+            <summary>
+            Fused SIMD/LUT validate-and-copy: copies <paramref name="source"/> into <paramref name="destination"/>
+            in a single pass when clean, returning the byte count written or <c>-1</c> if escaping is required.
+            </summary>
+            <param name="source">UTF-8 input bytes.</param>
+            <param name="delimiter">Field delimiter byte.</param>
+            <param name="destination">Destination buffer (must be at least <c>source.Length</c> bytes).</param>
+            <param name="overrideFlags">Optional ISA capability override for this call.</param>
+            <returns>Number of bytes written when clean, or <c>-1</c> when escaping is required.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.FindDelimiterOrSpecial(System.ReadOnlySpan{System.Byte},System.Byte,System.Nullable{Axon.Native.AxonCpuCapabilities})">
+            <summary>
+            Finds the earliest offset of <paramref name="delimiter"/>, <c>'"'</c>, <c>'\\'</c>, or <c>'\n'</c>.
+            </summary>
+            <param name="utf8">UTF-8 input bytes to scan.</param>
+            <param name="delimiter">Field delimiter byte (default <c>'|'</c>).</param>
+            <param name="overrideFlags">Optional ISA capability override for this call.</param>
+            <returns>Zero-based offset of the first delimiter or special character, or <c>utf8.Length</c>.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.IndexRowDelimiters(System.ReadOnlySpan{System.Byte},System.Byte,System.Span{System.UInt32},System.Boolean@,System.Nullable{Axon.Native.AxonCpuCapabilities})">
+            <summary>
+            Extracts all delimiter byte offsets using SIMD + BMI1 <c>tzcnt</c>/<c>blsr</c> and reports whether quotes or escapes appeared.
+            </summary>
+            <param name="utf8">UTF-8 input bytes to index.</param>
+            <param name="delimiter">Field delimiter byte.</param>
+            <param name="destinationOffsets">Destination span receiving delimiter byte offsets.</param>
+            <param name="hasSpecialCharacters">Receives <see langword="true"/> if any quote or backslash appeared.</param>
+            <param name="overrideFlags">Optional ISA capability override for this call.</param>
+            <returns>Total delimiter count found across <paramref name="utf8"/>.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.IndexFields(System.ReadOnlySpan{System.Byte},System.Byte,System.Span{System.UInt32},System.Boolean@,System.Nullable{Axon.Native.AxonCpuCapabilities})">
+            <summary>
+            Single-pass SIMD structural indexer emitting byte offsets of BOTH <paramref name="delimiter"/> and <c>'\n'</c>.
+            </summary>
+            <param name="utf8">UTF-8 input bytes to index.</param>
+            <param name="delimiter">Field delimiter byte.</param>
+            <param name="destinationOffsets">Destination span receiving delimiter and newline byte offsets.</param>
+            <param name="hasSpecialCharacters">Receives <see langword="true"/> if any quote or backslash appeared.</param>
+            <param name="overrideFlags">Optional ISA capability override for this call.</param>
+            <returns>Total count of delimiter and newline offsets found across <paramref name="utf8"/>.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.IndexRowDelimitersViaScratch(System.ReadOnlySpan{System.Byte},System.Byte,System.Span{System.UInt32},System.Boolean@,System.Nullable{Axon.Native.AxonCpuCapabilities})">
+            <summary>
+            Indexes delimiter offsets into this instance's reusable <see cref="T:AdaskoTheBeAsT.Interop.Unmanaged.UnmanagedScratchBuffer"/> (zero managed heap allocation),
+            copying the resulting offsets into <paramref name="destinationOffsets"/>.
+            </summary>
+            <param name="utf8">UTF-8 input bytes to index.</param>
+            <param name="delimiter">Field delimiter byte.</param>
+            <param name="destinationOffsets">Destination span receiving delimiter byte offsets.</param>
+            <param name="hasSpecialCharacters">Receives <see langword="true"/> if any quote or backslash appeared.</param>
+            <param name="overrideFlags">Optional ISA capability override for this call.</param>
+            <returns>Total delimiter count found across <paramref name="utf8"/>.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.CountRows(System.ReadOnlySpan{System.Byte},System.Nullable{Axon.Native.AxonCpuCapabilities})">
+            <summary>
+            Counts newline-terminated rows in <paramref name="utf8"/> using SIMD + hardware <c>POPCNT</c>.
+            </summary>
+            <param name="utf8">UTF-8 input bytes to scan.</param>
+            <param name="overrideFlags">Optional ISA capability override for this call.</param>
+            <returns>Number of <c>'\n'</c> bytes counted.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.TryParseInt64(System.ReadOnlySpan{System.Byte},System.Int64@)">
+            <summary>
+            Parses a signed 64-bit integer from ASCII UTF-8 bytes via the x86-64 assembly parser (overflow-checked).
+            </summary>
+            <param name="utf8">ASCII integer bytes.</param>
+            <param name="value">Receives the parsed integer value on success.</param>
+            <returns><see langword="true"/> when parsing succeeds; otherwise <see langword="false"/>.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.FormatInt64(System.Int64,System.Span{System.Byte})">
+            <summary>
+            Formats a signed 64-bit integer into UTF-8 ASCII bytes using the zero-division 2-digit assembly kernel.
+            </summary>
+            <param name="value">Signed 64-bit integer value to format.</param>
+            <param name="destination">Output buffer of at least 24 bytes.</param>
+            <returns>Number of ASCII bytes written into <paramref name="destination"/>.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.EncodeDeltaVarInt64(System.ReadOnlySpan{System.Int64},System.Span{System.Byte})">
+            <summary>
+            Encodes a column of signed 64-bit integers using AXON Binary v3 Delta + ZigZag + LEB128 VarInt encoding.
+            </summary>
+            <param name="values">Source column values.</param>
+            <param name="destination">Output byte span.</param>
+            <returns>Number of bytes written, or <c>0</c> if <paramref name="destination"/> is too small.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.DecodeDeltaVarInt64(System.ReadOnlySpan{System.Byte},System.Span{System.Int64})">
+            <summary>
+            Decodes an AXON Binary v3 columnar Delta + ZigZag + LEB128 VarInt byte stream into <paramref name="destination"/>.
+            </summary>
+            <param name="encoded">Encoded Binary v3 VarInt bytes.</param>
+            <param name="destination">Destination span receiving decoded signed 64-bit integers.</param>
+            <returns>Number of bytes consumed from <paramref name="encoded"/>, or <c>0</c> on truncated input.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.EncodeDeltaVarInt32(System.ReadOnlySpan{System.Int32},System.Span{System.Byte})">
+            <summary>
+            Encodes a column of signed 32-bit integers using AXON Binary v3 Delta + ZigZag + LEB128 VarInt encoding
+            (exact wire match for C# <c>Int32ColumnCodec</c>).
+            </summary>
+            <param name="values">Source 32-bit integer column values.</param>
+            <param name="destination">Output byte span.</param>
+            <returns>Number of bytes written, or <c>0</c> if <paramref name="destination"/> is too small.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.DecodeDeltaVarInt32(System.ReadOnlySpan{System.Byte},System.Span{System.Int32})">
+            <summary>
+            Decodes an AXON Binary v3 columnar Int32 Delta + ZigZag + LEB128 VarInt byte stream into <paramref name="destination"/>.
+            </summary>
+            <param name="encoded">Encoded Binary v3 VarInt bytes.</param>
+            <param name="destination">Destination span receiving decoded signed 32-bit integers.</param>
+            <returns>Number of bytes consumed from <paramref name="encoded"/>, or <c>0</c> on truncated input.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.PackBooleans(System.ReadOnlySpan{System.Byte},System.Span{System.Byte},System.Nullable{Axon.Native.AxonCpuCapabilities})">
+            <summary>
+            Bit-packs a byte-per-boolean column into LSB-first AXON Binary v3 packed bits using AVX2 / SSE2 <c>pmovmskb</c>.
+            </summary>
+            <param name="values">Boolean values (each byte <c>0</c> or non-zero).</param>
+            <param name="destinationBits">Destination byte span of length at least <c>(values.Length + 7) / 8</c>.</param>
+            <param name="overrideFlags">Optional ISA capability override for this call.</param>
+            <returns>Number of packed bytes written.</returns>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.UnpackBooleans(System.ReadOnlySpan{System.Byte},System.Span{System.Byte})">
+            <summary>
+            Unpacks an LSB-first AXON Binary v3 bit-packed boolean column into <paramref name="destination"/> (<c>0</c> or <c>1</c> per byte).
+            </summary>
+            <param name="packedBits">Bit-packed source bytes.</param>
+            <param name="destination">Destination byte span whose length is the boolean count to unpack.</param>
+        </member>
+        <member name="M:Axon.Native.AxonNativeLibrary.Dispose">
+            <inheritdoc />
+        </member>
+    </members>
+</doc>

@@ -164,7 +164,9 @@ public class WideRepoBenchmarks
     private string _axonSg = null!;
     private string _axonRefl = null!;
     private string _toonNetSg = null!;
+    private string _toonNetRefl = null!;
     private string _toonFormat = null!;
+    private string _toonDotNet = null!;
     private string _jsonSg = null!;
 
     [GlobalSetup]
@@ -177,7 +179,9 @@ public class WideRepoBenchmarks
         _axonSg = AxonSerializer.Serialize(_reposSg, GitHubRepoSg.AxonTypeInfo);
         _axonRefl = AxonSerializer.Serialize(_repos);
         _toonNetSg = ToonNetSerializer.Serialize(_reposSg);
+        _toonNetRefl = ToonNetSerializer.Serialize(_repos);
         _toonFormat = ToonFormatEncoder.Encode(_repos);
+        _toonDotNet = ToonDotNet.Encode(_repos);
         _jsonSg = JsonSerializer.Serialize(_reposSg, PerfJsonContext.Default.ListGitHubRepoSg);
     }
 
@@ -190,11 +194,20 @@ public class WideRepoBenchmarks
     [Benchmark(Description = "SER: ToonNet.Core 4.0.2 (SG)")]
     public string SerToonNetCoreSourceGen() => ToonNetSerializer.Serialize(_reposSg);
 
+    [Benchmark(Description = "SER: ToonNet.Core 4.0.2 (Refl)")]
+    public string SerToonNetCoreReflection() => ToonNetSerializer.Serialize(_repos);
+
     [Benchmark(Description = "SER: Cysharp ToonEncoder (SG)")]
     public string SerCysharpSourceGen() => Axon_Performance_GitHubRepoSgTabularArrayConverter.EncodeAsTabularArray(_reposSgArray);
 
     [Benchmark(Baseline = true, Description = "SER: System.Text.Json (SG)")]
     public string SerStjSourceGen() => JsonSerializer.Serialize(_reposSg, PerfJsonContext.Default.ListGitHubRepoSg);
+
+    [Benchmark(Description = "SER: Toon.Format 1.0.0 (Official)")]
+    public string SerToonFormatOfficial() => ToonFormatEncoder.Encode(_repos);
+
+    [Benchmark(Description = "SER: Toon.DotNet 4.1.1")]
+    public string SerToonDotNetEncode() => ToonDotNet.Encode(_repos);
 
     [Benchmark(Description = "DESER: AXON (SourceGen)")]
     public IList<GitHubRepoSg> DeserAxonSourceGen() => AxonSerializer.Deserialize(_axonSg, GitHubRepoSg.AxonTypeInfo);
@@ -211,9 +224,15 @@ public class WideRepoBenchmarks
     [Benchmark(Description = "DESER: ToonNet.Core 4.0.2 (SG)")]
     public List<GitHubRepoSg>? DeserToonNetCoreSourceGen() => ToonNetSerializer.Deserialize<List<GitHubRepoSg>>(_toonNetSg);
 
+    [Benchmark(Description = "DESER: ToonNet.Core 4.0.2 (Refl)")]
+    public List<GitHubRepo>? DeserToonNetCoreReflection() => ToonNetSerializer.Deserialize<List<GitHubRepo>>(_toonNetRefl);
+
     [Benchmark(Description = "DESER: System.Text.Json (SG)")]
     public List<GitHubRepoSg>? DeserStjSourceGen() => JsonSerializer.Deserialize(_jsonSg, PerfJsonContext.Default.ListGitHubRepoSg);
 
-    [Benchmark(Description = "DESER: Toon.Format (Official)")]
+    [Benchmark(Description = "DESER: Toon.Format 1.0.0 (Official)")]
     public List<GitHubRepo>? DeserToonFormatOfficial() => ToonFormatDecoder.Decode<List<GitHubRepo>>(_toonFormat);
+
+    [Benchmark(Description = "DESER: Toon.DotNet 4.1.1")]
+    public List<GitHubRepo>? DeserToonDotNetDecode() => ToonDotNet.Decode<List<GitHubRepo>>(_toonDotNet);
 }

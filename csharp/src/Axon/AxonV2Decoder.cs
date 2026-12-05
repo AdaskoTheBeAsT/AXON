@@ -159,6 +159,23 @@ internal static class AxonV2Decoder
             _hasPrevTsDelta = new bool[count];
         }
 
+        internal AxonV2RowState(Schema schema, ReadOnlySpan<AxonV2Utf8Decoder.ColumnState> columns, int rowCount)
+            : this(schema)
+        {
+            _rowIndex = rowCount;
+            for (var i = 0; i < columns.Length; i++)
+            {
+                ref readonly var column = ref columns[i];
+                _prevValues[i] = column.Value.GetLegacyText();
+                _hasPrevInt[i] = column.Integer.HasValue;
+                _prevInts[i] = column.Integer.GetValueOrDefault();
+                _hasPrevTs[i] = column.Timestamp.HasValue;
+                _prevTimestamps[i] = column.Timestamp.GetValueOrDefault();
+                _hasPrevTsDelta[i] = column.TimestampDelta.HasValue;
+                _prevTsDeltas[i] = column.TimestampDelta.GetValueOrDefault();
+            }
+        }
+
         public object?[] ParseRowBoxed(ReadOnlySpan<char> rawLine, bool strict, ref char[]? scratch)
         {
             var fields = _fields;

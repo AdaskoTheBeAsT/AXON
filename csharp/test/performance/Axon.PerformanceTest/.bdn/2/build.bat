@@ -1,0 +1,3 @@
+call dotnet restore gen.csproj /p:ArtifactsPath=D:\GitHub\AXON\csharp\test\performance\Axon.PerformanceTest\.bdn\2\a /p:BenchmarkDotNetGatherReferences=true --nodeReuse:false /p:UseSharedCompilation=false /p:Deterministic=true /p:Optimize=true
+call dotnet build gen.csproj -f net11.0 -c Release /p:ArtifactsPath=D:\GitHub\AXON\csharp\test\performance\Axon.PerformanceTest\.bdn\2\a /p:BenchmarkDotNetGatherReferences=true --no-restore --nodeReuse:false /p:UseSharedCompilation=false /p:Deterministic=true /p:Optimize=true
+call dotnet build gen.csproj -f net11.0 -c Release /p:ArtifactsPath=D:\GitHub\AXON\csharp\test\performance\Axon.PerformanceTest\.bdn\2\a --nodeReuse:false /p:UseSharedCompilation=false /p:Deterministic=true /p:Optimize=true

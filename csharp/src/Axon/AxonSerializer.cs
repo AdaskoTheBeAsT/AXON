@@ -308,6 +308,90 @@ public static partial class AxonSerializer
     }
 
     /// <summary>
+    /// Writes UTF-8 encoded AXON output for a sequence directly into a caller-managed <see cref="AxonUtf8Buffer"/>
+    /// with zero intermediate buffer copies or allocations.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The items to serialize.</param>
+    /// <param name="buffer">The destination reusable UTF-8 buffer.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    public static void SerializeTo<T>(
+        IEnumerable<T>? items,
+        AxonUtf8Buffer buffer,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions? options = null,
+        string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        if (items is null)
+        {
+            return;
+        }
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        var blockName = name ?? typeInfo.DefaultName;
+
+        if (typeInfo.SupportsNativeUtf8 && !opts.HasV2CompactFeatures)
+        {
+            if (items is List<T> listUtf8)
+            {
+                WriteFlatSpanUtf8(CollectionsMarshal.AsSpan(listUtf8), typeInfo, opts, blockName, buffer);
+                return;
+            }
+
+            if (items is T[] arrayUtf8)
+            {
+                WriteFlatSpanUtf8(arrayUtf8.AsSpan(), typeInfo, opts, blockName, buffer);
+                return;
+            }
+
+            var matUtf8 = items as IReadOnlyList<T> ?? [.. items];
+            WriteFlatReadOnlyListUtf8(matUtf8, typeInfo, opts, blockName, buffer);
+            return;
+        }
+
+        var bytes = SerializeToUtf8Bytes(items, typeInfo, opts, blockName);
+        buffer.WriteRaw(bytes);
+    }
+
+    /// <summary>
+    /// Writes UTF-8 encoded AXON output for a contiguous span directly into a caller-managed <see cref="AxonUtf8Buffer"/>
+    /// with zero intermediate buffer copies or allocations.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The contiguous span of items to serialize.</param>
+    /// <param name="buffer">The destination reusable UTF-8 buffer.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional serialization options.</param>
+    /// <param name="name">Optional schema/block name.</param>
+    public static void SerializeTo<T>(
+        ReadOnlySpan<T> items,
+        AxonUtf8Buffer buffer,
+        AxonTypeInfo<T> typeInfo,
+        AxonSerializerOptions? options = null,
+        string? name = null)
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        var blockName = name ?? typeInfo.DefaultName;
+
+        if (typeInfo.SupportsNativeUtf8 && !opts.HasV2CompactFeatures)
+        {
+            WriteFlatSpanUtf8(items, typeInfo, opts, blockName, buffer);
+            return;
+        }
+
+        using var charBuf = new AxonCharBuffer(EstimateCollectionCapacity(items.Length, typeInfo.FieldCount));
+        WriteFlatSpan(items, typeInfo, opts, blockName, charBuf);
+        buffer.WriteCharsAsUtf8(charBuf.WrittenSpan);
+    }
+
+    /// <summary>
     /// Writes UTF-8 encoded AXON output for a sequence into an <see cref="IBufferWriter{T}"/> without reflection.
     /// </summary>
     /// <typeparam name="T">The element type.</typeparam>
@@ -747,6 +831,94 @@ public static partial class AxonSerializer
         {
             ArrayPool<char>.Shared.Return(rented);
         }
+    }
+
+    /// <summary>
+    /// Deserializes UTF-8 encoded AXON bytes from a <see cref="ReadOnlyMemory{T}"/>,
+    /// enabling zero-copy <see cref="Utf8String"/> slicing directly into <paramref name="utf8Axon"/>.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="utf8Axon">The caller-owned UTF-8 encoded AXON byte memory.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static IList<T> Deserialize<T>(ReadOnlyMemory<byte> utf8Axon, AxonSerializerOptions? options = null, string? blockName = null)
+    {
+        if (utf8Axon.IsEmpty)
+        {
+            return [];
+        }
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        var typeInfo = ResolveTypeInfo<T>();
+        if (typeInfo.SupportsNativeUtf8 && !(opts.DecomposeNested && typeInfo.HasNestedProperties))
+        {
+            return DeserializeUtf8FlatMemoryCore(utf8Axon, typeInfo, blockName, opts, firstOnly: false);
+        }
+
+        return Deserialize<T>(utf8Axon.Span, opts, blockName);
+    }
+
+    /// <summary>
+    /// Deserializes UTF-8 encoded AXON bytes from a <see cref="ReadOnlyMemory{T}"/> using an AOT-safe
+    /// <see cref="AxonTypeInfo{T}"/> without reflection, enabling zero-copy <see cref="Utf8String"/> slicing.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="utf8Axon">The caller-owned UTF-8 encoded AXON byte memory.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    public static IList<T> Deserialize<T>(ReadOnlyMemory<byte> utf8Axon, AxonTypeInfo<T> typeInfo, AxonSerializerOptions? options = null, string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        if (utf8Axon.IsEmpty)
+        {
+            return [];
+        }
+
+        var opts = options ?? AxonSerializerOptions.Default;
+        if (typeInfo.SupportsNativeUtf8)
+        {
+            return DeserializeUtf8FlatMemoryCore(utf8Axon, typeInfo, blockName, opts, firstOnly: false);
+        }
+
+        return Deserialize(utf8Axon.Span, typeInfo, opts, blockName);
+    }
+
+    /// <summary>
+    /// Deserializes UTF-8 encoded AXON bytes from a <see cref="byte"/> array,
+    /// enabling zero-copy <see cref="Utf8String"/> slicing directly into <paramref name="utf8Axon"/>.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="utf8Axon">The UTF-8 encoded AXON byte array.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static IList<T> Deserialize<T>(byte[] utf8Axon, AxonSerializerOptions? options = null, string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(utf8Axon);
+        return Deserialize<T>(new ReadOnlyMemory<byte>(utf8Axon), options, blockName);
+    }
+
+    /// <summary>
+    /// Deserializes UTF-8 encoded AXON bytes from a <see cref="byte"/> array using an AOT-safe
+    /// <see cref="AxonTypeInfo{T}"/> without reflection, enabling zero-copy <see cref="Utf8String"/> slicing.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="utf8Axon">The UTF-8 encoded AXON byte array.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="options">Optional deserialization options.</param>
+    /// <param name="blockName">Optional block name filter.</param>
+    /// <returns>The list of deserialized objects.</returns>
+    public static IList<T> Deserialize<T>(byte[] utf8Axon, AxonTypeInfo<T> typeInfo, AxonSerializerOptions? options = null, string? blockName = null)
+    {
+        ArgumentNullException.ThrowIfNull(utf8Axon);
+        return Deserialize(new ReadOnlyMemory<byte>(utf8Axon), typeInfo, options, blockName);
     }
 
     /// <summary>

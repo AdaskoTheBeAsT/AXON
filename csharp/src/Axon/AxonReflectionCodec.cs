@@ -458,15 +458,9 @@ internal sealed class AxonReflectionCodec<T> : AxonTypeInfo<T>
         bool isOnlyField,
         bool isTimeSeries)
     {
-        if (pt == typeof(string))
+        if (pt == typeof(string) || pt == typeof(Utf8String) || pt == typeof(Utf8String?))
         {
-            return Expression.Call(
-                bufParam,
-                GetBufMethod(nameof(AxonCharBuffer.WriteString), typeof(string), typeof(char), typeof(bool), typeof(bool)),
-                propExpr,
-                delimParam,
-                Expression.Constant(isFirstField),
-                Expression.Constant(isOnlyField));
+            return BuildStringWriteExpression(bufParam, propExpr, pt, delimParam, isFirstField, isOnlyField);
         }
 
         if (pt == typeof(int))
@@ -500,6 +494,37 @@ internal sealed class AxonReflectionCodec<T> : AxonTypeInfo<T>
         }
 
         return TryBuildNumericWriteExpression(bufParam, propExpr, pt, isTimeSeries);
+    }
+
+    private static Expression BuildStringWriteExpression(
+        ParameterExpression bufParam,
+        Expression propExpr,
+        Type pt,
+        ParameterExpression delimParam,
+        bool isFirstField,
+        bool isOnlyField)
+    {
+        string methodName;
+        if (pt == typeof(string))
+        {
+            methodName = nameof(AxonCharBuffer.WriteString);
+        }
+        else if (pt == typeof(Utf8String))
+        {
+            methodName = nameof(AxonCharBuffer.WriteUtf8String);
+        }
+        else
+        {
+            methodName = nameof(AxonCharBuffer.WriteNullableUtf8String);
+        }
+
+        return Expression.Call(
+            bufParam,
+            GetBufMethod(methodName, pt, typeof(char), typeof(bool), typeof(bool)),
+            propExpr,
+            delimParam,
+            Expression.Constant(isFirstField),
+            Expression.Constant(isOnlyField));
     }
 
     private static Expression? TryBuildNumericWriteExpression(

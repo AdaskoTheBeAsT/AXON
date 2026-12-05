@@ -52,6 +52,12 @@ public static class AxonBinarySerializer
     {
         ArgumentNullException.ThrowIfNull(items);
 
+        var typeInfo = AxonTypeInfoRegistry<T>.Default;
+        if (typeInfo is { SupportsBinaryV3Columnar: true })
+        {
+            return SerializeBinary(items, typeInfo, compression, quality);
+        }
+
         if (items is List<T> list)
         {
             return SerializeBinaryV3Span<T>(CollectionsMarshal.AsSpan(list), compression, quality);
@@ -84,9 +90,10 @@ public static class AxonBinarySerializer
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
 
-        using var utf8 = new AxonUtf8Buffer(Math.Max(256, items.Length * Math.Max(1, typeInfo.FieldCount) * 10));
-        AxonSerializer.WriteFlatSpanToUtf8Buffer(items, typeInfo, AxonSerializerOptions.CompactLlm, typeInfo.DefaultName, utf8);
-        return WrapV3Frame(utf8.WrittenSpan, FlagAotAxonFrame, compression, quality);
+        var estCapacity = EstimateBinaryCapacity(items.Length, typeInfo.FieldCount);
+        using var buffer = new AxonUtf8Buffer(estCapacity);
+        SerializeBinaryTo(items, buffer, typeInfo, compression, quality);
+        return buffer.ToByteArray();
     }
 
     /// <summary>
@@ -122,7 +129,81 @@ public static class AxonBinarySerializer
     }
 
     /// <summary>
-    /// Deserializes AXON binary data (v3 columnar, v3 AOT frame, or legacy v2) back into a list of strongly-typed objects.
+    /// Serializes a contiguous span of items into a caller-owned reusable <see cref="AxonUtf8Buffer"/>
+    /// in AXON binary v3 format with zero managed heap allocations for uncompressed frames.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The span of items to serialize.</param>
+    /// <param name="buffer">The reusable destination buffer.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="compression">Optional wire compression algorithm.</param>
+    /// <param name="quality">Compression quality level (default: 3).</param>
+    public static void SerializeBinaryTo<T>(
+        ReadOnlySpan<T> items,
+        AxonUtf8Buffer buffer,
+        AxonTypeInfo<T> typeInfo,
+        AxonCompressionAlgorithm compression = AxonCompressionAlgorithm.None,
+        int quality = 3)
+    {
+        ArgumentNullException.ThrowIfNull(buffer);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+
+        var startPos = buffer.Length;
+        buffer.EnsureCapacity(2);
+        buffer.SetPosition(startPos + 2);
+
+        if (typeInfo.SupportsBinaryV3Columnar)
+        {
+            var hasRowNulls = typeInfo.WriteBinaryV3Columnar(buffer, items);
+            byte extraFlags = hasRowNulls ? FlagHasRowNulls : (byte)0;
+            FinalizeV3FrameInBuffer(buffer, startPos, extraFlags, compression, quality);
+            return;
+        }
+
+        AxonSerializer.WriteFlatSpanToUtf8Buffer(items, typeInfo, AxonSerializerOptions.CompactLlm, typeInfo.DefaultName, buffer);
+        FinalizeV3FrameInBuffer(buffer, startPos, FlagAotAxonFrame, compression, quality);
+    }
+
+    /// <summary>
+    /// Serializes a sequence of items into a caller-owned reusable <see cref="AxonUtf8Buffer"/>
+    /// in AXON binary v3 format with zero managed heap allocations for uncompressed frames.
+    /// </summary>
+    /// <typeparam name="T">The element type.</typeparam>
+    /// <param name="items">The items to serialize.</param>
+    /// <param name="buffer">The reusable destination buffer.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <param name="compression">Optional wire compression algorithm.</param>
+    /// <param name="quality">Compression quality level (default: 3).</param>
+    public static void SerializeBinaryTo<T>(
+        IEnumerable<T> items,
+        AxonUtf8Buffer buffer,
+        AxonTypeInfo<T> typeInfo,
+        AxonCompressionAlgorithm compression = AxonCompressionAlgorithm.None,
+        int quality = 3)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(buffer);
+        ArgumentNullException.ThrowIfNull(typeInfo);
+
+        if (items is List<T> list)
+        {
+            SerializeBinaryTo<T>(CollectionsMarshal.AsSpan(list), buffer, typeInfo, compression, quality);
+            return;
+        }
+
+        if (items is T[] array)
+        {
+            SerializeBinaryTo<T>(array.AsSpan(), buffer, typeInfo, compression, quality);
+            return;
+        }
+
+        var materialized = items as List<T> ?? [.. items];
+        SerializeBinaryTo<T>(CollectionsMarshal.AsSpan(materialized), buffer, typeInfo, compression, quality);
+    }
+
+    /// <summary>
+    /// Deserializes AXON binary data (v3 columnar, v3 AOT frame, or legacy v2) back into a list of strongly-typed objects,
+    /// enabling zero-copy <see cref="Utf8String"/> slicing directly into <paramref name="data"/>.
     /// </summary>
     /// <typeparam name="T">The target type.</typeparam>
     /// <param name="data">The binary payload.</param>
@@ -132,7 +213,37 @@ public static class AxonBinarySerializer
     public static IList<T> DeserializeBinary<T>(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
-        return DeserializeBinary<T>(data.AsSpan());
+        return DeserializeBinary<T>(new ReadOnlyMemory<byte>(data));
+    }
+
+    /// <summary>
+    /// Deserializes AXON binary data (v3 columnar, v3 AOT frame, or legacy v2) from caller-owned <see cref="ReadOnlyMemory{T}"/>,
+    /// enabling zero-copy <see cref="Utf8String"/> slicing directly into uncompressed binary payloads.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="data">The caller-owned binary payload memory.</param>
+    /// <returns>The deserialized items.</returns>
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    public static IList<T> DeserializeBinary<T>(ReadOnlyMemory<byte> data)
+    {
+        if (data.IsEmpty)
+        {
+            return [];
+        }
+
+        var version = data.Span[0];
+        if (version == VersionV3)
+        {
+            return DeserializeBinaryV3Memory<T>(data);
+        }
+
+        if (version == VersionV2)
+        {
+            return DeserializeBinaryV2<T>(data.Span);
+        }
+
+        throw new AxonParseException($"Unsupported AXON binary format version: {version}.");
     }
 
     /// <summary>
@@ -165,7 +276,67 @@ public static class AxonBinarySerializer
     }
 
     /// <summary>
-    /// Deserializes an AXON binary v3 AOT payload using <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// Deserializes an AXON binary v3 payload using <see cref="AxonTypeInfo{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="data">The binary v3 payload.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <returns>The deserialized items.</returns>
+    public static IList<T> DeserializeBinary<T>(byte[] data, AxonTypeInfo<T> typeInfo)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return DeserializeBinary(new ReadOnlyMemory<byte>(data), typeInfo);
+    }
+
+    /// <summary>
+    /// Deserializes an AXON binary v3 payload from <see cref="ReadOnlyMemory{T}"/> using <see cref="AxonTypeInfo{T}"/> without reflection,
+    /// enabling zero-copy <see cref="Utf8String"/> slicing directly into uncompressed frames.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="data">The caller-owned binary v3 payload memory.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <returns>The deserialized items.</returns>
+    public static IList<T> DeserializeBinary<T>(ReadOnlyMemory<byte> data, AxonTypeInfo<T> typeInfo)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        if (data.IsEmpty)
+        {
+            return [];
+        }
+
+        var reader = new AxonBinaryCodec.BinarySpanReader(data);
+        ReadV3Header(ref reader, out var isAotFrame, out var hasRowNulls, out var alg);
+        if (!isAotFrame && !typeInfo.SupportsBinaryV3Columnar)
+        {
+            throw new NotSupportedException("Binary payload was encoded in reflection columnar mode; use DeserializeBinary<T>(ReadOnlySpan<byte>) or encode with SerializeBinary(items, typeInfo).");
+        }
+
+        if (alg == AxonCompressionAlgorithm.None)
+        {
+            return DecodeAotV3Body(reader.RemainingMemory, reader.RemainingSpan, isAotFrame, hasRowNulls, typeInfo);
+        }
+
+        _ = reader.ReadVarUInt32();
+        if (typeInfo.HasUtf8StringProperties)
+        {
+            var owned = AxonCompression.Decompress(reader.RemainingSpan, alg);
+            var ownedMem = new ReadOnlyMemory<byte>(owned);
+            return DecodeAotV3Body(ownedMem, ownedMem.Span, isAotFrame, hasRowNulls, typeInfo);
+        }
+
+        var (rented, len) = AxonCompression.DecompressToPooled(reader.RemainingSpan, alg);
+        try
+        {
+            return DecodeAotV3Body(default, rented.AsSpan(0, len), isAotFrame, hasRowNulls, typeInfo);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes an AXON binary v3 payload using <see cref="AxonTypeInfo{T}"/> without reflection.
     /// </summary>
     /// <typeparam name="T">The target type.</typeparam>
     /// <param name="data">The binary v3 payload span.</param>
@@ -180,6 +351,142 @@ public static class AxonBinarySerializer
         }
 
         var reader = new AxonBinaryCodec.BinarySpanReader(data);
+        ReadV3Header(ref reader, out var isAotFrame, out var hasRowNulls, out var alg);
+        if (!isAotFrame && !typeInfo.SupportsBinaryV3Columnar)
+        {
+            throw new NotSupportedException("Binary payload was encoded in reflection columnar mode; use DeserializeBinary<T>(ReadOnlySpan<byte>) or encode with SerializeBinary(items, typeInfo).");
+        }
+
+        if (alg == AxonCompressionAlgorithm.None)
+        {
+            return DecodeAotV3Body(default, reader.RemainingSpan, isAotFrame, hasRowNulls, typeInfo);
+        }
+
+        _ = reader.ReadVarUInt32();
+        var (rented, len) = AxonCompression.DecompressToPooled(reader.RemainingSpan, alg);
+        try
+        {
+            return DecodeAotV3Body(default, rented.AsSpan(0, len), isAotFrame, hasRowNulls, typeInfo);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes an AXON binary v3 payload directly into a caller-owned <see cref="Span{T}"/>
+    /// with zero managed heap allocations when targeting structs with <see cref="Utf8String"/> fields.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="data">The binary v3 payload array.</param>
+    /// <param name="destination">The pre-allocated destination span.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <returns>The number of rows written into <paramref name="destination"/>.</returns>
+    public static int DeserializeBinary<T>(byte[] data, Span<T> destination, AxonTypeInfo<T> typeInfo)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return DeserializeBinary(new ReadOnlyMemory<byte>(data), destination, typeInfo);
+    }
+
+    /// <summary>
+    /// Deserializes an AXON binary v3 payload from <see cref="ReadOnlyMemory{T}"/> directly into a caller-owned
+    /// <see cref="Span{T}"/> with zero managed heap allocations for uncompressed struct payloads.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="data">The caller-owned binary v3 payload memory.</param>
+    /// <param name="destination">The pre-allocated destination span.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <returns>The number of rows written into <paramref name="destination"/>.</returns>
+    public static int DeserializeBinary<T>(ReadOnlyMemory<byte> data, Span<T> destination, AxonTypeInfo<T> typeInfo)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        if (data.IsEmpty || destination.IsEmpty)
+        {
+            return 0;
+        }
+
+        var reader = new AxonBinaryCodec.BinarySpanReader(data);
+        ReadV3Header(ref reader, out var isAotFrame, out var hasRowNulls, out var alg);
+        if (!isAotFrame && !typeInfo.SupportsBinaryV3Columnar)
+        {
+            throw new NotSupportedException("Binary payload was encoded in reflection columnar mode; use DeserializeBinary<T>(ReadOnlySpan<byte>) or encode with SerializeBinary(items, typeInfo).");
+        }
+
+        if (alg == AxonCompressionAlgorithm.None)
+        {
+            return DecodeAotV3BodyToSpan(reader.RemainingMemory, reader.RemainingSpan, isAotFrame, hasRowNulls, destination, typeInfo);
+        }
+
+        _ = reader.ReadVarUInt32();
+        if (typeInfo.HasUtf8StringProperties)
+        {
+            var owned = AxonCompression.Decompress(reader.RemainingSpan, alg);
+            var ownedMem = new ReadOnlyMemory<byte>(owned);
+            return DecodeAotV3BodyToSpan(ownedMem, ownedMem.Span, isAotFrame, hasRowNulls, destination, typeInfo);
+        }
+
+        var (rented, len) = AxonCompression.DecompressToPooled(reader.RemainingSpan, alg);
+        try
+        {
+            return DecodeAotV3BodyToSpan(default, rented.AsSpan(0, len), isAotFrame, hasRowNulls, destination, typeInfo);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    /// <summary>
+    /// Deserializes an AXON binary v3 payload from a <see cref="ReadOnlySpan{T}"/> directly into a caller-owned
+    /// <see cref="Span{T}"/> without reflection.
+    /// </summary>
+    /// <typeparam name="T">The target type.</typeparam>
+    /// <param name="data">The binary v3 payload span.</param>
+    /// <param name="destination">The pre-allocated destination span.</param>
+    /// <param name="typeInfo">The compile-time or prebuilt type info.</param>
+    /// <returns>The number of rows written into <paramref name="destination"/>.</returns>
+    public static int DeserializeBinary<T>(ReadOnlySpan<byte> data, Span<T> destination, AxonTypeInfo<T> typeInfo)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        if (data.IsEmpty || destination.IsEmpty)
+        {
+            return 0;
+        }
+
+        var reader = new AxonBinaryCodec.BinarySpanReader(data);
+        ReadV3Header(ref reader, out var isAotFrame, out var hasRowNulls, out var alg);
+        if (!isAotFrame && !typeInfo.SupportsBinaryV3Columnar)
+        {
+            throw new NotSupportedException("Binary payload was encoded in reflection columnar mode; use DeserializeBinary<T>(ReadOnlySpan<byte>) or encode with SerializeBinary(items, typeInfo).");
+        }
+
+        if (alg == AxonCompressionAlgorithm.None)
+        {
+            return DecodeAotV3BodyToSpan(default, reader.RemainingSpan, isAotFrame, hasRowNulls, destination, typeInfo);
+        }
+
+        _ = reader.ReadVarUInt32();
+        var (rented, len) = AxonCompression.DecompressToPooled(reader.RemainingSpan, alg);
+        try
+        {
+            return DecodeAotV3BodyToSpan(default, rented.AsSpan(0, len), isAotFrame, hasRowNulls, destination, typeInfo);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    private static int EstimateBinaryCapacity(int rowCount, int fieldCount) =>
+        Math.Max(256, (rowCount * Math.Max(1, fieldCount) * 8) + 96);
+
+    private static void ReadV3Header(
+        ref AxonBinaryCodec.BinarySpanReader reader,
+        out bool isAotFrame,
+        out bool hasRowNulls,
+        out AxonCompressionAlgorithm alg)
+    {
         var version = reader.ReadByte();
         if (version != VersionV3)
         {
@@ -187,27 +494,88 @@ public static class AxonBinarySerializer
         }
 
         var flags = reader.ReadByte();
-        if ((flags & FlagAotAxonFrame) == 0)
+        alg = DecodeCompressionAlgorithm((byte)(flags & FlagCompressionMask));
+        isAotFrame = (flags & FlagAotAxonFrame) != 0;
+        hasRowNulls = (flags & FlagHasRowNulls) != 0;
+    }
+
+    private static IList<T> DecodeAotV3Body<T>(
+        ReadOnlyMemory<byte> bodyMemory,
+        ReadOnlySpan<byte> bodySpan,
+        bool isAotFrame,
+        bool hasRowNulls,
+        AxonTypeInfo<T> typeInfo)
+    {
+        if (isAotFrame)
         {
-            throw new NotSupportedException("Binary payload was encoded in reflection columnar mode; use DeserializeBinary<T>(ReadOnlySpan<byte>) or encode with SerializeBinary(items, typeInfo).");
+            return !bodyMemory.IsEmpty
+                ? AxonSerializer.Deserialize(bodyMemory, typeInfo)
+                : AxonSerializer.Deserialize(bodySpan, typeInfo);
         }
 
-        var alg = DecodeCompressionAlgorithm((byte)(flags & FlagCompressionMask));
-        if (alg == AxonCompressionAlgorithm.None)
+        if (typeInfo.TryReadBinaryV3Columnar(bodyMemory, bodySpan, hasRowNulls, out var result))
         {
-            return AxonSerializer.Deserialize(reader.RemainingSpan, typeInfo);
+            return result;
         }
 
-        _ = reader.ReadVarUInt32();
-        var (rented, len) = AxonCompression.DecompressToPooled(reader.RemainingSpan, alg);
-        try
+        throw new NotSupportedException("Binary payload requires cross-type schema coercion; use DeserializeBinary<T>(ReadOnlySpan<byte>).");
+    }
+
+    private static int DecodeAotV3BodyToSpan<T>(
+        ReadOnlyMemory<byte> bodyMemory,
+        ReadOnlySpan<byte> bodySpan,
+        bool isAotFrame,
+        bool hasRowNulls,
+        Span<T> destination,
+        AxonTypeInfo<T> typeInfo)
+    {
+        if (isAotFrame)
         {
-            return AxonSerializer.Deserialize(rented.AsSpan(0, len), typeInfo);
+            return !bodyMemory.IsEmpty
+                ? AxonSerializer.Deserialize(bodyMemory, destination, typeInfo)
+                : AxonSerializer.Deserialize(bodySpan, destination, typeInfo);
         }
-        finally
+
+        var count = typeInfo.TryReadBinaryV3ColumnarToSpan(bodyMemory, bodySpan, hasRowNulls, destination);
+        if (count >= 0)
         {
-            ArrayPool<byte>.Shared.Return(rented);
+            return count;
         }
+
+        var list = DecodeAotV3Body(bodyMemory, bodySpan, isAotFrame: false, hasRowNulls, typeInfo);
+        var toCopy = Math.Min(list.Count, destination.Length);
+        for (var i = 0; i < toCopy; i++)
+        {
+            destination[i] = list[i];
+        }
+
+        return toCopy;
+    }
+
+    private static void FinalizeV3FrameInBuffer(
+        AxonUtf8Buffer buffer,
+        int startPos,
+        byte extraFlags,
+        AxonCompressionAlgorithm compression,
+        int quality)
+    {
+        var flags = (byte)((extraFlags & ~FlagCompressionMask) | ((byte)compression & FlagCompressionMask));
+        if (compression == AxonCompressionAlgorithm.None)
+        {
+            buffer.PatchHeaderBytes(startPos, VersionV3, flags);
+            return;
+        }
+
+        var bodySpan = buffer.WrittenSpan[(startPos + 2)..];
+        var bodyLen = bodySpan.Length;
+        var compressed = AxonCompression.Compress(bodySpan, compression, quality);
+        buffer.SetPosition(startPos);
+        ref var buf = ref buffer.GetBufferReference(out var pos, out var cap);
+        buf = ref AxonBinaryV3Fast.WriteByte(buffer, ref buf, ref pos, ref cap, VersionV3);
+        buf = ref AxonBinaryV3Fast.WriteByte(buffer, ref buf, ref pos, ref cap, flags);
+        buf = ref AxonBinaryV3Fast.WriteVarUInt32(buffer, ref buf, ref pos, ref cap, (uint)bodyLen);
+        buf = ref AxonBinaryV3Fast.WriteRawBytes(buffer, ref buf, ref pos, ref cap, compressed);
+        buffer.SetPosition(pos);
     }
 
     [RequiresUnreferencedCode(ReflectionWarning)]
@@ -219,50 +587,18 @@ public static class AxonBinarySerializer
     {
         var meta = BinaryTypeMeta<T>.Instance;
         var rowCount = items.Length;
-        var hasRowNulls = false;
-        var liveCount = rowCount;
         var rowMaskLen = AxonBinaryCodec.GetBitMaskByteLength(rowCount);
-        byte[]? rentedRowMask = null;
+        var hasRowNulls = DetectRowNulls(items, rowMaskLen, out var rentedRowMask, out var liveCount);
 
-        if (!typeof(T).IsValueType && rowCount > 0)
-        {
-            for (var r = 0; r < rowCount; r++)
-            {
-                if (items[r] is null)
-                {
-                    hasRowNulls = true;
-                    break;
-                }
-            }
-
-            if (hasRowNulls)
-            {
-                rentedRowMask = ArrayPool<byte>.Shared.Rent(rowMaskLen);
-                var maskSpan = rentedRowMask.AsSpan(0, rowMaskLen);
-                maskSpan.Clear();
-                liveCount = 0;
-                for (var r = 0; r < rowCount; r++)
-                {
-                    if (items[r] is null)
-                    {
-                        AxonBinaryCodec.SetBit(maskSpan, r);
-                    }
-                    else
-                    {
-                        liveCount++;
-                    }
-                }
-            }
-        }
-
-        var estCapacity = Math.Max(256, (rowCount * Math.Max(1, meta.Columns.Length) * 6) + 64);
-        using var body = new AxonBinaryCodec.PooledByteWriter(estCapacity);
+        var estCapacity = Math.Max(256, (rowCount * Math.Max(1, meta.Columns.Length) * 8) + 96);
+        using var writer = new AxonBinaryCodec.PooledByteWriter(estCapacity);
         try
         {
+            writer.Advance(2); // Reserve 2-byte v3 frame header
             var rowMask = hasRowNulls ? rentedRowMask.AsSpan(0, rowMaskLen) : ReadOnlySpan<byte>.Empty;
-            WriteV3ColumnarBody(body, meta, items, rowMask, hasRowNulls, liveCount);
+            WriteV3ColumnarBody(writer, meta, items, rowMask, hasRowNulls, liveCount);
             byte extraFlags = hasRowNulls ? FlagHasRowNulls : (byte)0;
-            return WrapV3Frame(body.WrittenSpan, extraFlags, compression, quality);
+            return FinalizeV3Writer(writer, extraFlags, compression, quality);
         }
         finally
         {
@@ -271,6 +607,77 @@ public static class AxonBinarySerializer
                 ArrayPool<byte>.Shared.Return(rentedRowMask);
             }
         }
+    }
+
+    private static bool DetectRowNulls<T>(
+        ReadOnlySpan<T> items,
+        int rowMaskLen,
+        out byte[]? rentedRowMask,
+        out int liveCount)
+    {
+        rentedRowMask = null;
+        var rowCount = items.Length;
+        liveCount = rowCount;
+        if (typeof(T).IsValueType || rowCount == 0)
+        {
+            return false;
+        }
+
+        var hasNull = false;
+        for (var r = 0; r < rowCount; r++)
+        {
+            if (items[r] is null)
+            {
+                hasNull = true;
+                break;
+            }
+        }
+
+        if (!hasNull)
+        {
+            return false;
+        }
+
+        rentedRowMask = ArrayPool<byte>.Shared.Rent(rowMaskLen);
+        var maskSpan = rentedRowMask.AsSpan(0, rowMaskLen);
+        maskSpan.Clear();
+        liveCount = 0;
+        for (var r = 0; r < rowCount; r++)
+        {
+            if (items[r] is null)
+            {
+                AxonBinaryCodec.SetBit(maskSpan, r);
+            }
+            else
+            {
+                liveCount++;
+            }
+        }
+
+        return true;
+    }
+
+    private static byte[] FinalizeV3Writer(
+        AxonBinaryCodec.PooledByteWriter writer,
+        byte extraFlags,
+        AxonCompressionAlgorithm compression,
+        int quality)
+    {
+        var flags = (byte)((extraFlags & ~FlagCompressionMask) | ((byte)compression & FlagCompressionMask));
+        if (compression == AxonCompressionAlgorithm.None)
+        {
+            writer.PatchHeaderBytes(VersionV3, flags);
+            return writer.ToArray();
+        }
+
+        var bodySpan = writer.WrittenSpanFrom(2);
+        var compressed = AxonCompression.Compress(bodySpan, compression, quality);
+        using var envelope = new AxonBinaryCodec.PooledByteWriter(8 + compressed.Length);
+        envelope.WriteByte(VersionV3);
+        envelope.WriteByte(flags);
+        envelope.WriteVarUInt32((uint)bodySpan.Length);
+        envelope.WriteBytes(compressed);
+        return envelope.ToArray();
     }
 
     [RequiresUnreferencedCode(ReflectionWarning)]
@@ -284,17 +691,17 @@ public static class AxonBinarySerializer
         int liveCount)
     {
         var columns = meta.Columns;
-        var colFlags = new byte[columns.Length];
+        var colFlags = columns.Length <= 64 ? stackalloc byte[columns.Length] : new byte[columns.Length];
         for (var c = 0; c < columns.Length; c++)
         {
             colFlags[c] = columns[c].InspectFlags(items, rowNullMask, hasRowNulls);
         }
 
-        body.WriteUtf8String(typeof(T).Name);
+        body.WriteUtf8Bytes(meta.TypeNameUtf8);
         body.WriteVarUInt32((uint)columns.Length);
         for (var c = 0; c < columns.Length; c++)
         {
-            body.WriteUtf8String(columns[c].Name);
+            body.WriteUtf8Bytes(meta.ColumnNamesUtf8[c]);
             body.WriteByte((byte)columns[c].Kind);
             body.WriteByte(colFlags[c]);
         }
@@ -311,31 +718,6 @@ public static class AxonBinarySerializer
         }
     }
 
-    private static byte[] WrapV3Frame(
-        ReadOnlySpan<byte> body,
-        byte extraFlags,
-        AxonCompressionAlgorithm compression,
-        int quality)
-    {
-        var flags = (byte)((extraFlags & ~FlagCompressionMask) | ((byte)compression & FlagCompressionMask));
-        if (compression == AxonCompressionAlgorithm.None)
-        {
-            var raw = new byte[2 + body.Length];
-            raw[0] = VersionV3;
-            raw[1] = flags;
-            body.CopyTo(raw.AsSpan(2));
-            return raw;
-        }
-
-        var compressed = AxonCompression.Compress(body, compression, quality);
-        using var envelope = new AxonBinaryCodec.PooledByteWriter(8 + compressed.Length);
-        envelope.WriteByte(VersionV3);
-        envelope.WriteByte(flags);
-        envelope.WriteVarUInt32((uint)body.Length);
-        envelope.WriteBytes(compressed);
-        return envelope.ToArray();
-    }
-
     [RequiresUnreferencedCode(ReflectionWarning)]
     [RequiresDynamicCode(DynamicCodeWarning)]
     private static IList<T> DeserializeBinaryV3<T>(ReadOnlySpan<byte> data)
@@ -349,19 +731,14 @@ public static class AxonBinarySerializer
 
         if (alg == AxonCompressionAlgorithm.None)
         {
-            return isAotFrame
-                ? AxonSerializer.Deserialize<T>(reader.RemainingSpan)
-                : ReadV3ColumnarBody<T>(reader.RemainingSpan, hasRowNulls);
+            return DecodeV3BodyWithAutoDispatch<T>(default, reader.RemainingSpan, isAotFrame, hasRowNulls);
         }
 
         _ = reader.ReadVarUInt32(); // uncompressed length
         var (rented, len) = AxonCompression.DecompressToPooled(reader.RemainingSpan, alg);
         try
         {
-            var bodySpan = rented.AsSpan(0, len);
-            return isAotFrame
-                ? AxonSerializer.Deserialize<T>(bodySpan)
-                : ReadV3ColumnarBody<T>(bodySpan, hasRowNulls);
+            return DecodeV3BodyWithAutoDispatch<T>(default, rented.AsSpan(0, len), isAotFrame, hasRowNulls);
         }
         finally
         {
@@ -371,7 +748,72 @@ public static class AxonBinarySerializer
 
     [RequiresUnreferencedCode(ReflectionWarning)]
     [RequiresDynamicCode(DynamicCodeWarning)]
-    private static List<T> ReadV3ColumnarBody<T>(ReadOnlySpan<byte> bodyData, bool hasRowNulls)
+    private static IList<T> DeserializeBinaryV3Memory<T>(ReadOnlyMemory<byte> data)
+    {
+        var reader = new AxonBinaryCodec.BinarySpanReader(data);
+        _ = reader.ReadByte(); // VersionV3
+        var flags = reader.ReadByte();
+        var alg = DecodeCompressionAlgorithm((byte)(flags & FlagCompressionMask));
+        var isAotFrame = (flags & FlagAotAxonFrame) != 0;
+        var hasRowNulls = (flags & FlagHasRowNulls) != 0;
+
+        if (alg == AxonCompressionAlgorithm.None)
+        {
+            return DecodeV3BodyWithAutoDispatch<T>(reader.RemainingMemory, reader.RemainingSpan, isAotFrame, hasRowNulls);
+        }
+
+        _ = reader.ReadVarUInt32(); // uncompressed length
+        var typeInfo = AxonTypeInfoRegistry<T>.Default;
+        var hasUtf8 = typeInfo is not null ? typeInfo.HasUtf8StringProperties : BinaryTypeMeta<T>.Instance.HasUtf8String;
+        if (hasUtf8)
+        {
+            var owned = AxonCompression.Decompress(reader.RemainingSpan, alg);
+            var ownedMem = new ReadOnlyMemory<byte>(owned);
+            return DecodeV3BodyWithAutoDispatch<T>(ownedMem, ownedMem.Span, isAotFrame, hasRowNulls);
+        }
+
+        var (rented, len) = AxonCompression.DecompressToPooled(reader.RemainingSpan, alg);
+        try
+        {
+            return DecodeV3BodyWithAutoDispatch<T>(default, rented.AsSpan(0, len), isAotFrame, hasRowNulls);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    private static IList<T> DecodeV3BodyWithAutoDispatch<T>(
+        ReadOnlyMemory<byte> bodyMemory,
+        ReadOnlySpan<byte> bodySpan,
+        bool isAotFrame,
+        bool hasRowNulls)
+    {
+        if (isAotFrame)
+        {
+            return !bodyMemory.IsEmpty
+                ? AxonSerializer.Deserialize<T>(bodyMemory)
+                : AxonSerializer.Deserialize<T>(bodySpan);
+        }
+
+        var typeInfo = AxonTypeInfoRegistry<T>.Default;
+        if (typeInfo is { SupportsBinaryV3Columnar: true }
+            && typeInfo.TryReadBinaryV3Columnar(bodyMemory, bodySpan, hasRowNulls, out var sgResult))
+        {
+            return sgResult;
+        }
+
+        var reader = !bodyMemory.IsEmpty
+            ? new AxonBinaryCodec.BinarySpanReader(bodyMemory)
+            : new AxonBinaryCodec.BinarySpanReader(bodySpan);
+        return ReadV3ColumnarBodyCore<T>(ref reader, hasRowNulls);
+    }
+
+    [RequiresUnreferencedCode(ReflectionWarning)]
+    [RequiresDynamicCode(DynamicCodeWarning)]
+    private static List<T> ReadV3ColumnarBodyCore<T>(ref AxonBinaryCodec.BinarySpanReader reader, bool hasRowNulls)
     {
         var meta = BinaryTypeMeta<T>.Instance;
         if (meta.Factory is null)
@@ -379,17 +821,25 @@ public static class AxonBinarySerializer
             throw new AxonParseException($"Type '{typeof(T).Name}' requires a public parameterless constructor for binary deserialization.");
         }
 
-        var reader = new AxonBinaryCodec.BinarySpanReader(bodyData);
-        _ = reader.ReadUtf8String(); // type name
+        reader.SkipUtf8String(); // type name
         var fieldCount = checked((int)reader.ReadVarUInt32());
         var incoming = new (AxonBinaryColumnar.IColumnCodec<T>? Target, AxonBinaryColumnar.BinaryTypeKind Kind, byte Flags)[fieldCount];
 
         for (var i = 0; i < fieldCount; i++)
         {
-            var colName = reader.ReadUtf8String();
+            var nameSpan = reader.ReadUtf8StringSpan();
             var kind = (AxonBinaryColumnar.BinaryTypeKind)reader.ReadByte();
             var colFlags = reader.ReadByte();
-            meta.ByName.TryGetValue(colName, out var target);
+            AxonBinaryColumnar.IColumnCodec<T>? target;
+            if (i < meta.ColumnNamesUtf8.Length && nameSpan.SequenceEqual(meta.ColumnNamesUtf8[i]))
+            {
+                target = meta.Columns[i];
+            }
+            else
+            {
+                meta.ByName.TryGetValue(Encoding.UTF8.GetString(nameSpan), out target);
+            }
+
             incoming[i] = (target, kind, colFlags);
         }
 
@@ -562,18 +1012,29 @@ public static class AxonBinarySerializer
         {
             var type = typeof(T);
             var props = AxonTypeSchemaHelper.GetOrderedProperties(type);
+            TypeNameUtf8 = Encoding.UTF8.GetBytes(type.Name);
             Columns = new AxonBinaryColumnar.IColumnCodec<T>[props.Length];
+            ColumnNamesUtf8 = new byte[props.Length][];
             ByName = new Dictionary<string, AxonBinaryColumnar.IColumnCodec<T>>(props.Length, StringComparer.OrdinalIgnoreCase);
 
+            var hasUtf8 = false;
             for (var i = 0; i < props.Length; i++)
             {
                 var p = props[i];
+                if (p.PropertyType == typeof(Utf8String) || p.PropertyType == typeof(Utf8String?))
+                {
+                    hasUtf8 = true;
+                }
+
                 var fieldName = AxonTypeSchemaHelper.GetFieldName(p, AxonNamingPolicy.None);
                 var codec = AxonBinaryColumnar.CreateCodec<T>(p, fieldName);
                 Columns[i] = codec;
+                ColumnNamesUtf8[i] = Encoding.UTF8.GetBytes(fieldName);
                 ByName[fieldName] = codec;
                 ByName.TryAdd(p.Name, codec);
             }
+
+            HasUtf8String = hasUtf8;
 
             if (type.IsValueType)
             {
@@ -588,10 +1049,16 @@ public static class AxonBinarySerializer
 
         public static BinaryTypeMeta<T> Instance { get; } = new();
 
+        public byte[] TypeNameUtf8 { get; }
+
         public AxonBinaryColumnar.IColumnCodec<T>[] Columns { get; }
+
+        public byte[][] ColumnNamesUtf8 { get; }
 
         public Dictionary<string, AxonBinaryColumnar.IColumnCodec<T>> ByName { get; }
 
         public Func<T>? Factory { get; }
+
+        public bool HasUtf8String { get; }
     }
 }

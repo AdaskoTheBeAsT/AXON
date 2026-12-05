@@ -121,6 +121,46 @@ public static class AxonSimdRowScanner
     }
 
     /// <summary>
+    /// Validates that <paramref name="utf16"/> contains well-formed UTF-16 code units (no unpaired surrogates),
+    /// using .NET 11 SIMD <c>Utf16.IndexOfInvalidSubsequence</c> when available.
+    /// </summary>
+    /// <param name="utf16">The UTF-16 character span to validate.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void ValidateUtf16Strict(ReadOnlySpan<char> utf16)
+    {
+#if NET11_0_OR_GREATER
+        var invalidIndex = Utf16.IndexOfInvalidSubsequence(utf16);
+        if (invalidIndex >= 0)
+        {
+            ThrowInvalidUtf16(invalidIndex);
+        }
+#else
+        var i = 0;
+        while (i < utf16.Length)
+        {
+            var c = utf16[i];
+            if (char.IsHighSurrogate(c))
+            {
+                if (i + 1 >= utf16.Length || !char.IsLowSurrogate(utf16[i + 1]))
+                {
+                    ThrowInvalidUtf16(i);
+                }
+
+                i += 2;
+                continue;
+            }
+
+            if (char.IsLowSurrogate(c))
+            {
+                ThrowInvalidUtf16(i);
+            }
+
+            i++;
+        }
+#endif
+    }
+
+    /// <summary>
     /// Advances <paramref name="pos"/> to the next non-empty data row in a UTF-8 AXON block.
     /// Returns <c>false</c> when the block terminator (<c>~</c> or <c>@end</c>) or end of input is reached.
     /// </summary>
@@ -157,6 +197,74 @@ public static class AxonSimdRowScanner
         }
 
         rawLine = default;
+        return false;
+    }
+
+    /// <summary>
+    /// Advances <paramref name="pos"/> to the next non-empty data row in a UTF-8 AXON block,
+    /// returning the byte start offset and length within <paramref name="input"/> for zero-copy slicing.
+    /// </summary>
+    /// <param name="input">The full UTF-8 AXON span.</param>
+    /// <param name="pos">The current byte offset, updated past the returned line or terminator.</param>
+    /// <param name="isLegacy"><c>true</c> for legacy <c>@data</c>/<c>@end</c> blocks; <c>false</c> for compact <c>~</c> blocks.</param>
+    /// <param name="lineStart">The 0-based byte start offset of the row line inside <paramref name="input"/>.</param>
+    /// <param name="lineLength">The byte length of the row line (excluding line breaks).</param>
+    /// <returns><c>true</c> if a data row was read; <c>false</c> at end of block or end of input.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static bool TryReadNextUtf8BlockRowRange(
+        ReadOnlySpan<byte> input,
+        ref int pos,
+        bool isLegacy,
+        out int lineStart,
+        out int lineLength)
+    {
+        var len = input.Length;
+        while (pos < len)
+        {
+            var start = pos;
+            var remaining = input[start..];
+            var lineEnd = remaining.IndexOfAny(Utf8LineBreak);
+            int rawLen;
+            if (lineEnd < 0)
+            {
+                rawLen = remaining.Length;
+                pos = len;
+            }
+            else
+            {
+                rawLen = lineEnd;
+                pos = start + lineEnd + 1;
+                if (pos < len && remaining[lineEnd] == (byte)'\r' && input[pos] == (byte)'\n')
+                {
+                    pos++;
+                }
+            }
+
+            if (rawLen == 0)
+            {
+                continue;
+            }
+
+            var line = input.Slice(start, rawLen);
+            if (IsUtf8BlockEnd(line, isLegacy))
+            {
+                lineStart = 0;
+                lineLength = 0;
+                return false;
+            }
+
+            if (line[0] <= (byte)' ' && TrimAsciiWhitespace(line).IsEmpty)
+            {
+                continue;
+            }
+
+            lineStart = start;
+            lineLength = rawLen;
+            return true;
+        }
+
+        lineStart = 0;
+        lineLength = 0;
         return false;
     }
 
@@ -444,4 +552,8 @@ public static class AxonSimdRowScanner
             offset >= 0
                 ? $"Invalid UTF-8 byte sequence at byte offset {offset}."
                 : "Invalid UTF-8 byte sequence.");
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowInvalidUtf16(int offset) =>
+        throw new AxonParseException($"Invalid UTF-16 surrogate sequence at char offset {offset}.");
 }

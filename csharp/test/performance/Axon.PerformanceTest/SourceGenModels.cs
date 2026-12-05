@@ -165,10 +165,78 @@ public sealed class NestedUser
     public List<NestedOrder> Orders { get; set; } = [];
 }
 
+[AxonSerializable]
+public sealed partial class EmployeeUtf8Sg
+{
+    public int Id { get; set; }
+
+    public Utf8String Name { get; set; }
+
+    public Utf8String Email { get; set; }
+
+    public Utf8String Department { get; set; }
+
+    public decimal Salary { get; set; }
+
+    public int YearsExperience { get; set; }
+
+    public bool Active { get; set; }
+}
+
+[AxonSerializable]
+public sealed partial class GitHubRepoUtf8Sg
+{
+    public long Id { get; set; }
+
+    public Utf8String Name { get; set; }
+
+    public Utf8String FullName { get; set; }
+
+    public Utf8String Description { get; set; }
+
+    public Utf8String Url { get; set; }
+
+    public Utf8String HtmlUrl { get; set; }
+
+    public Utf8String CloneUrl { get; set; }
+
+    public Utf8String Language { get; set; }
+
+    public Utf8String DefaultBranch { get; set; }
+
+    public Utf8String License { get; set; }
+
+    public int Stars { get; set; }
+
+    public int Forks { get; set; }
+
+    public int Watchers { get; set; }
+
+    public int OpenIssues { get; set; }
+
+    public long Size { get; set; }
+
+    public bool Private { get; set; }
+
+    public bool Fork { get; set; }
+
+    public bool Archived { get; set; }
+
+    public bool Disabled { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+
+    public DateTime UpdatedAt { get; set; }
+
+    public DateTime PushedAt { get; set; }
+}
+
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(List<EmployeeSg>))]
+[JsonSerializable(typeof(List<EmployeeUtf8Sg>))]
 [JsonSerializable(typeof(List<OrderSg>))]
 [JsonSerializable(typeof(List<GitHubRepoSg>))]
+[JsonSerializable(typeof(List<GitHubRepoUtf8Sg>))]
 [JsonSerializable(typeof(List<MetricRecordSg>))]
 [JsonSerializable(typeof(List<NestedUser>))]
 public sealed partial class PerfJsonContext : JsonSerializerContext

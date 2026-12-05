@@ -154,6 +154,75 @@ public ref struct AxonRowReader
     }
 
     /// <summary>
+    /// Reads a <see cref="Utf8String"/> field from a UTF-16 row by encoding to UTF-8.
+    /// </summary>
+    /// <param name="fieldName">The field name for error reporting.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The parsed <see cref="Utf8String"/> value.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8String ReadUtf8String(string fieldName, bool strict)
+    {
+        if (!TryReadNext(out var span, out var quoted, strict))
+        {
+            return HandleMissingField(fieldName, strict, Utf8String.Empty);
+        }
+
+        if (!quoted && span.Length == 1 && span[0] == '_')
+        {
+            if (strict)
+            {
+                ThrowNonNullable(fieldName);
+            }
+
+            return Utf8String.Empty;
+        }
+
+        if (span.IsEmpty)
+        {
+            return Utf8String.Empty;
+        }
+
+        var bytes = new byte[System.Text.Encoding.UTF8.GetByteCount(span)];
+        _ = System.Text.Encoding.UTF8.GetBytes(span, bytes);
+        return new Utf8String(bytes);
+    }
+
+    /// <summary>
+    /// Reads a nullable <see cref="Utf8String"/> field from a UTF-16 row by encoding to UTF-8.
+    /// </summary>
+    /// <param name="fieldName">The field name for error reporting.</param>
+    /// <param name="schemaNullable">Whether <c>_</c> null values are permitted in strict mode.</param>
+    /// <param name="strict">Whether strict validation is enforced.</param>
+    /// <returns>The parsed nullable <see cref="Utf8String"/> or <c>null</c>.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public Utf8String? ReadNullableUtf8String(string fieldName, bool schemaNullable, bool strict)
+    {
+        if (!TryReadNext(out var span, out var quoted, strict))
+        {
+            return HandleMissingField<Utf8String?>(fieldName, strict, null);
+        }
+
+        if (!quoted && span.Length == 1 && span[0] == '_')
+        {
+            if (strict && !schemaNullable)
+            {
+                ThrowNonNullable(fieldName);
+            }
+
+            return null;
+        }
+
+        if (span.IsEmpty)
+        {
+            return Utf8String.Empty;
+        }
+
+        var bytes = new byte[System.Text.Encoding.UTF8.GetByteCount(span)];
+        _ = System.Text.Encoding.UTF8.GetBytes(span, bytes);
+        return new Utf8String(bytes);
+    }
+
+    /// <summary>
     /// Reads a 32-bit signed integer field.
     /// </summary>
     /// <param name="fieldName">The field name for error reporting.</param>
@@ -762,12 +831,6 @@ public ref struct AxonRowReader
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public decimal ReadDecimal(string fieldName, bool strict)
     {
-#if NET11_0_OR_GREATER
-        if (TryReadDecimalPartial(out var fast))
-        {
-            return fast;
-        }
-#endif
         if (!TryReadNext(out var span, out var quoted, strict))
         {
             return HandleMissingField(fieldName, strict, 0m);
@@ -1988,45 +2051,6 @@ public ref struct AxonRowReader
         }
 
         if (double.TryParsePartial(rem, PartialFloatStyles, CultureInfo.InvariantCulture, out value, out var consumed)
-            && consumed > 0)
-        {
-            var nextPos = _pos + consumed;
-            if (nextPos == _line.Length)
-            {
-                _pos = _line.Length;
-                _finished = true;
-                return true;
-            }
-
-            if (_line[nextPos] == _delimiter)
-            {
-                _pos = nextPos + 1;
-                return true;
-            }
-        }
-
-        value = 0;
-        return false;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool TryReadDecimalPartial(out decimal value)
-    {
-        if (_delimBits != 0 || _finished || _pos >= _line.Length)
-        {
-            value = 0;
-            return false;
-        }
-
-        var c = _line[_pos];
-        if ((uint)(c - '0') > 9u && c is not '-' and not '.' and not '+')
-        {
-            value = 0;
-            return false;
-        }
-
-        var rem = _line[_pos..];
-        if (decimal.TryParsePartial(rem, PartialFloatStyles, CultureInfo.InvariantCulture, out value, out var consumed)
             && consumed > 0)
         {
             var nextPos = _pos + consumed;

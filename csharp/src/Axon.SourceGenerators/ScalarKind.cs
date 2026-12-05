@@ -4,6 +4,8 @@ internal enum ScalarKind
 {
     Unsupported = 0,
     String,
+    Utf8String,
+    NullableUtf8String,
     Int32,
     NullableInt32,
     Int64,

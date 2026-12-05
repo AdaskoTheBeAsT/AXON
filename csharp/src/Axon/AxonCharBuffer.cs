@@ -326,6 +326,40 @@ public sealed class AxonCharBuffer : IDisposable
     }
 
     /// <summary>
+    /// Writes an exact <see cref="decimal"/> assuming at least 32 characters of capacity were already reserved.
+    /// </summary>
+    /// <param name="value">The decimal value.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public void WriteDecimalUnchecked(decimal value)
+    {
+        if (!TryReadFastDecimalParts(value, out var flags, out var mantissa))
+        {
+            WriteDecimalFallback(value);
+            return;
+        }
+
+        ref var dst = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), _pos);
+        _pos += WriteDecimalFastCore(ref dst, flags, mantissa);
+    }
+
+    /// <summary>
+    /// Writes a nullable <see cref="decimal"/> assuming at least 32 characters of capacity were already reserved.
+    /// </summary>
+    /// <param name="value">The nullable decimal value.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteNullableDecimalUnchecked(decimal? value)
+    {
+        if (value.HasValue)
+        {
+            WriteDecimalUnchecked(value.Value);
+        }
+        else
+        {
+            WriteNullUnchecked();
+        }
+    }
+
+    /// <summary>
     /// Writes a <see cref="DateTime"/> assuming at least 28 characters of capacity were already reserved.
     /// </summary>
     /// <param name="value">The timestamp value.</param>
@@ -403,6 +437,50 @@ public sealed class AxonCharBuffer : IDisposable
         }
 
         WriteEscapedSlow(span, delimiter, quote: false);
+    }
+
+    /// <summary>
+    /// Writes a <see cref="Utf8String"/> value into this UTF-16 buffer.
+    /// </summary>
+    /// <param name="value">The UTF-8 string value to write.</param>
+    /// <param name="delimiter">The active field delimiter.</param>
+    /// <param name="isFirstField"><c>true</c> if this is the first column of the row.</param>
+    /// <param name="isOnlyField"><c>true</c> if the schema has only a single column.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteUtf8String(Utf8String value, char delimiter, bool isFirstField, bool isOnlyField = false)
+    {
+        if (value.IsEmpty)
+        {
+            if (isOnlyField)
+            {
+                EnsureCapacity(2);
+                WriteCharUnchecked('"');
+                WriteCharUnchecked('"');
+            }
+
+            return;
+        }
+
+        WriteString(value.ToString(), delimiter, isFirstField, isOnlyField);
+    }
+
+    /// <summary>
+    /// Writes a nullable <see cref="Utf8String"/> value into this UTF-16 buffer.
+    /// </summary>
+    /// <param name="value">The nullable UTF-8 string value to write.</param>
+    /// <param name="delimiter">The active field delimiter.</param>
+    /// <param name="isFirstField"><c>true</c> if this is the first column of the row.</param>
+    /// <param name="isOnlyField"><c>true</c> if the schema has only a single column.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteNullableUtf8String(Utf8String? value, char delimiter, bool isFirstField, bool isOnlyField = false)
+    {
+        if (!value.HasValue)
+        {
+            WriteChar('_');
+            return;
+        }
+
+        WriteUtf8String(value.Value, delimiter, isFirstField, isOnlyField);
     }
 
     /// <summary>
@@ -738,8 +816,7 @@ public sealed class AxonCharBuffer : IDisposable
     public void WriteDecimal(decimal value)
     {
         EnsureCapacity(32);
-        value.TryFormat(_buffer.AsSpan(_pos), out var written, "G", CultureInfo.InvariantCulture);
-        _pos += written;
+        WriteDecimalUnchecked(value);
     }
 
     /// <summary>
@@ -1122,7 +1199,7 @@ public sealed class AxonCharBuffer : IDisposable
     /// Writes a compact lossless decimal (strips leading zero on <c>(-1, 1)</c> without zeroing small values).
     /// </summary>
     /// <param name="value">The decimal value.</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public void WriteCompactDecimal(decimal value)
     {
         if (value == 0m)
@@ -1132,7 +1209,16 @@ public sealed class AxonCharBuffer : IDisposable
         }
 
         Span<char> tmp = stackalloc char[32];
-        value.TryFormat(tmp, out var len, "G", CultureInfo.InvariantCulture);
+        int len;
+        if (TryReadFastDecimalParts(value, out var flags, out var mantissa))
+        {
+            len = WriteDecimalFastCore(ref MemoryMarshal.GetReference(tmp), flags, mantissa);
+        }
+        else
+        {
+            value.TryFormat(tmp, out len, "G", CultureInfo.InvariantCulture);
+        }
+
         WriteTrimmedLeadingZero(tmp[..len]);
     }
 
@@ -1463,6 +1549,142 @@ public sealed class AxonCharBuffer : IDisposable
         return WriteUInt64General(ref dst, value);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool TryReadFastDecimalParts(decimal value, out int flags, out ulong mantissa)
+    {
+        if (BitConverter.IsLittleEndian)
+        {
+            ref readonly var raw = ref Unsafe.As<decimal, AxonFastParsingUtf8.AxonDecimalRaw>(ref value);
+            flags = raw.Flags;
+            mantissa = raw.Lo64;
+            return raw.Hi32 == 0u;
+        }
+
+        return TryReadDecimalPartsBigEndian(value, out flags, out mantissa);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool TryReadDecimalPartsBigEndian(decimal value, out int flags, out ulong mantissa)
+    {
+        Span<int> bits = stackalloc int[4];
+        _ = decimal.GetBits(value, bits);
+        flags = bits[3];
+        mantissa = ((ulong)(uint)bits[1] << 32) | (uint)bits[0];
+        return bits[2] == 0;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static int WriteDecimalFastCore(ref char dst, int flags, ulong mantissa)
+    {
+        var scale = (flags >> 16) & 0xFF;
+        var written = 0;
+
+        if (flags < 0 && mantissa != 0UL)
+        {
+            dst = '-';
+            written = 1;
+            dst = ref Unsafe.Add(ref dst, 1);
+        }
+
+        if (scale == 2)
+        {
+            return written + WriteScale2UInt64(ref dst, mantissa);
+        }
+
+        if (scale == 0)
+        {
+            return written + WriteUInt64Core(ref dst, mantissa);
+        }
+
+        return written + WriteScaledUInt64(ref dst, mantissa, scale);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static int WriteScale2UInt64(ref char dst, ulong mantissa)
+    {
+        int intLen;
+        int fracPart;
+        if (mantissa <= uint.MaxValue)
+        {
+            var m32 = (uint)mantissa;
+            var intPart32 = m32 / 100u;
+            fracPart = (int)(m32 - (intPart32 * 100u));
+            intLen = WriteUInt32Core(ref dst, intPart32);
+        }
+        else
+        {
+            var intPart = mantissa / 100UL;
+            fracPart = (int)(mantissa - (intPart * 100UL));
+            intLen = WriteUInt64Core(ref dst, intPart);
+        }
+
+        Unsafe.Add(ref dst, intLen) = '.';
+        Write2Digits(ref dst, intLen + 1, fracPart);
+        return intLen + 3;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static int WriteScaledUInt64(ref char dst, ulong mantissa, int scale)
+    {
+        Span<char> tmp = stackalloc char[20];
+        ref var tmpRef = ref MemoryMarshal.GetReference(tmp);
+        var p = 20;
+        var value = mantissa;
+
+        while (value >= 100UL)
+        {
+#if NET11_0_OR_GREATER
+            var q = Math.BigMul(value >> 2, 0x28F5_C28F_5C28_F5C3UL, out _) >> 2;
+#else
+            var q = value / 100UL;
+#endif
+            var r = (int)(value - (q * 100UL));
+            value = q;
+            p -= 2;
+            Write2Digits(ref tmpRef, p, r);
+        }
+
+        if (value >= 10UL)
+        {
+            p -= 2;
+            Write2Digits(ref tmpRef, p, (int)value);
+        }
+        else
+        {
+            Unsafe.Add(ref tmpRef, --p) = (char)('0' + (int)value);
+        }
+
+        var digitCount = 20 - p;
+        if (digitCount > scale)
+        {
+            var intDigits = digitCount - scale;
+            Unsafe.CopyBlockUnaligned(
+                ref Unsafe.As<char, byte>(ref dst),
+                ref Unsafe.As<char, byte>(ref Unsafe.Add(ref tmpRef, p)),
+                (uint)(intDigits * sizeof(char)));
+            Unsafe.Add(ref dst, intDigits) = '.';
+            Unsafe.CopyBlockUnaligned(
+                ref Unsafe.As<char, byte>(ref Unsafe.Add(ref dst, intDigits + 1)),
+                ref Unsafe.As<char, byte>(ref Unsafe.Add(ref tmpRef, p + intDigits)),
+                (uint)(scale * sizeof(char)));
+            return digitCount + 1;
+        }
+
+        dst = '0';
+        Unsafe.Add(ref dst, 1) = '.';
+        var leadingZeros = scale - digitCount;
+        for (var z = 0; z < leadingZeros; z++)
+        {
+            Unsafe.Add(ref dst, 2 + z) = '0';
+        }
+
+        Unsafe.CopyBlockUnaligned(
+            ref Unsafe.As<char, byte>(ref Unsafe.Add(ref dst, 2 + leadingZeros)),
+            ref Unsafe.As<char, byte>(ref Unsafe.Add(ref tmpRef, p)),
+            (uint)(digitCount * sizeof(char)));
+        return 2 + scale;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int WriteUInt64General(ref char dst, ulong value)
     {
@@ -1687,6 +1909,14 @@ public sealed class AxonCharBuffer : IDisposable
         {
             WriteRaw(span);
         }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WriteDecimalFallback(decimal value)
+    {
+        EnsureCapacity(32);
+        value.TryFormat(_buffer.AsSpan(_pos), out var written, "G", CultureInfo.InvariantCulture);
+        _pos += written;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

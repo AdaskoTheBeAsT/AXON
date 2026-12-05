@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Buffers.Text;
+using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -55,6 +56,420 @@ public sealed class AxonUtf8Buffer : IDisposable
         "90919293949596979899"u8;
 
     /// <summary>
+    /// Writes a boolean byte (<c>1</c> or <c>0</c>) at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position, incremented by 1.</param>
+    /// <param name="value">Boolean value.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void WriteBoolAt(ref byte buf, ref int pos, bool value) =>
+        Unsafe.Add(ref buf, pos++) = value ? (byte)'1' : (byte)'0';
+
+    /// <summary>
+    /// Writes a nullable boolean at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="value">Nullable boolean value.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void WriteNullableBoolAt(ref byte buf, ref int pos, bool? value)
+    {
+        if (!value.HasValue)
+        {
+            Unsafe.Add(ref buf, pos++) = (byte)'_';
+            return;
+        }
+
+        Unsafe.Add(ref buf, pos++) = value.Value ? (byte)'1' : (byte)'0';
+    }
+
+    /// <summary>
+    /// Writes a 32-bit signed integer at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="value">Integer value.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static void WriteInt32At(ref byte buf, ref int pos, int value)
+    {
+        var p = pos;
+        ref var dst = ref Unsafe.Add(ref buf, p);
+        if ((uint)value < 10u)
+        {
+            dst = (byte)('0' + value);
+            pos = p + 1;
+            return;
+        }
+
+        if ((uint)value < 100u)
+        {
+            Write2Digits(ref dst, 0, value);
+            pos = p + 2;
+            return;
+        }
+
+        uint mag;
+        if (value < 0)
+        {
+            dst = (byte)'-';
+            p++;
+            dst = ref Unsafe.Add(ref dst, 1);
+            mag = unchecked((uint)-value);
+        }
+        else
+        {
+            mag = (uint)value;
+        }
+
+        pos = p + WriteUInt32Core(ref dst, mag);
+    }
+
+    /// <summary>
+    /// Writes a nullable 32-bit signed integer at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="value">Nullable integer value.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void WriteNullableInt32At(ref byte buf, ref int pos, int? value)
+    {
+        if (!value.HasValue)
+        {
+            Unsafe.Add(ref buf, pos++) = (byte)'_';
+            return;
+        }
+
+        WriteInt32At(ref buf, ref pos, value.Value);
+    }
+
+    /// <summary>
+    /// Writes a 64-bit signed integer at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="value">64-bit integer value.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static void WriteInt64At(ref byte buf, ref int pos, long value)
+    {
+        var p = pos;
+        ref var dst = ref Unsafe.Add(ref buf, p);
+        if ((ulong)value < 10ul)
+        {
+            dst = (byte)('0' + value);
+            pos = p + 1;
+            return;
+        }
+
+        ulong mag;
+        if (value < 0)
+        {
+            dst = (byte)'-';
+            p++;
+            dst = ref Unsafe.Add(ref dst, 1);
+            mag = unchecked((ulong)-value);
+        }
+        else
+        {
+            mag = (ulong)value;
+        }
+
+        pos = p + (mag <= uint.MaxValue ? WriteUInt32Core(ref dst, (uint)mag) : WriteUInt64General(ref dst, mag));
+    }
+
+    /// <summary>
+    /// Writes a nullable 64-bit signed integer at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="value">Nullable 64-bit integer value.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void WriteNullableInt64At(ref byte buf, ref int pos, long? value)
+    {
+        if (!value.HasValue)
+        {
+            Unsafe.Add(ref buf, pos++) = (byte)'_';
+            return;
+        }
+
+        WriteInt64At(ref buf, ref pos, value.Value);
+    }
+
+    /// <summary>
+    /// Writes a 32-bit unsigned integer at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="value">Unsigned 32-bit integer value.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void WriteUInt32At(ref byte buf, ref int pos, uint value) =>
+        pos += WriteUInt32Core(ref Unsafe.Add(ref buf, pos), value);
+
+    /// <summary>
+    /// Writes a 64-bit unsigned integer at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="value">Unsigned 64-bit integer value.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void WriteUInt64At(ref byte buf, ref int pos, ulong value)
+    {
+        ref var dst = ref Unsafe.Add(ref buf, pos);
+        pos += value <= uint.MaxValue ? WriteUInt32Core(ref dst, (uint)value) : WriteUInt64General(ref dst, value);
+    }
+
+    /// <summary>
+    /// Writes an ISO-8601 <see cref="DateTime"/> at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="value">DateTime value.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static void WriteDateTimeAt(ref byte buf, ref int pos, DateTime value)
+    {
+        ref var dst = ref Unsafe.Add(ref buf, pos);
+        var written = FormatIso8601Core(value, ref dst);
+        if (value.Kind == DateTimeKind.Utc)
+        {
+            Unsafe.Add(ref dst, written++) = (byte)'Z';
+        }
+
+        pos += written;
+    }
+
+    /// <summary>
+    /// Writes a nullable ISO-8601 <see cref="DateTime"/> at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="value">Nullable DateTime value.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void WriteNullableDateTimeAt(ref byte buf, ref int pos, DateTime? value)
+    {
+        if (!value.HasValue)
+        {
+            Unsafe.Add(ref buf, pos++) = (byte)'_';
+            return;
+        }
+
+        WriteDateTimeAt(ref buf, ref pos, value.Value);
+    }
+
+    /// <summary>
+    /// Writes a <see cref="decimal"/> directly at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buffer">The owning UTF-8 buffer (for rare 96-bit fallback).</param>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="capacity">Current backing buffer length.</param>
+    /// <param name="value">Decimal value.</param>
+    /// <returns>The active reference to byte 0 of the backing buffer (updated if the fallback path grew the buffer).</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static ref byte WriteDecimalAt(AxonUtf8Buffer buffer, ref byte buf, scoped ref int pos, scoped ref int capacity, decimal value)
+    {
+        int flags;
+        uint hi;
+        ulong mantissa;
+        if (BitConverter.IsLittleEndian)
+        {
+            ref readonly var raw = ref Unsafe.As<decimal, DecimalRaw>(ref value);
+            flags = raw.Flags;
+            hi = raw.Hi32;
+            mantissa = raw.Lo64;
+        }
+        else
+        {
+            ReadDecimalPartsBigEndian(value, out flags, out hi, out mantissa);
+        }
+
+        if (hi != 0)
+        {
+            buffer._pos = pos;
+            buffer.WriteDecimalFallback(value);
+            return ref buffer.GetBufferReference(out pos, out capacity);
+        }
+
+        var scale = (flags >> 16) & 0xFF;
+        ref var dst = ref Unsafe.Add(ref buf, pos);
+        var written = 0;
+
+        if (flags < 0 && mantissa != 0)
+        {
+            dst = (byte)'-';
+            written = 1;
+            dst = ref Unsafe.Add(ref dst, 1);
+        }
+
+        if (scale == 2)
+        {
+            pos += written + WriteScale2UInt64(ref dst, mantissa);
+            return ref buf;
+        }
+
+        if (scale == 0)
+        {
+            written += mantissa <= uint.MaxValue
+                ? WriteUInt32Core(ref dst, (uint)mantissa)
+                : WriteUInt64General(ref dst, mantissa);
+            pos += written;
+            return ref buf;
+        }
+
+        written += WriteScaledUInt64(ref dst, mantissa, scale);
+        pos += written;
+        return ref buf;
+    }
+
+    /// <summary>
+    /// Writes a nullable <see cref="decimal"/> directly at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buffer">The owning UTF-8 buffer.</param>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="capacity">Current backing buffer length.</param>
+    /// <param name="value">Nullable decimal value.</param>
+    /// <returns>The active reference to byte 0 of the backing buffer (updated if the fallback path grew the buffer).</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ref byte WriteNullableDecimalAt(AxonUtf8Buffer buffer, ref byte buf, scoped ref int pos, scoped ref int capacity, decimal? value)
+    {
+        if (!value.HasValue)
+        {
+            Unsafe.Add(ref buf, pos++) = (byte)'_';
+            return ref buf;
+        }
+
+        return ref WriteDecimalAt(buffer, ref buf, ref pos, ref capacity, value.Value);
+    }
+
+    /// <summary>
+    /// Writes a native <see cref="Utf8String"/> directly at <paramref name="pos"/> into <paramref name="buf"/>
+    /// with register-resident cursor tracking and automatic slow-path escaping when required.
+    /// </summary>
+    /// <param name="buffer">The owning UTF-8 buffer.</param>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="capacity">Current backing buffer length.</param>
+    /// <param name="value">UTF-8 string value.</param>
+    /// <param name="delimiter">Active ASCII delimiter byte.</param>
+    /// <param name="isFirstField">Whether this is the first column in the row.</param>
+    /// <param name="isOnlyField">Whether this is the only column in the row.</param>
+    /// <returns>The active reference to byte 0 of the backing buffer (updated if the slow path grew the buffer).</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static ref byte WriteUtf8StringAt(
+        AxonUtf8Buffer buffer,
+        ref byte buf,
+        scoped ref int pos,
+        scoped ref int capacity,
+        Utf8String value,
+        byte delimiter,
+        bool isFirstField,
+        bool isOnlyField)
+    {
+        var span = value.Span;
+        var len = span.Length;
+        if (len == 0)
+        {
+            if (isOnlyField)
+            {
+                Unsafe.Add(ref buf, pos++) = (byte)'"';
+                Unsafe.Add(ref buf, pos++) = (byte)'"';
+            }
+
+            return ref buf;
+        }
+
+        ref var src = ref MemoryMarshal.GetReference(span);
+        var first = src;
+        var last = Unsafe.Add(ref src, len - 1);
+        if ((len == 1 && first == (byte)'_')
+            || (isFirstField && first is (byte)'~' or (byte)'@' or (byte)'`')
+            || first <= (byte)' '
+            || last <= (byte)' '
+            || ((first | last) >= 0x80 && HasUnicodeBoundaryWhitespace(span)))
+        {
+            buffer._pos = pos;
+            buffer.WriteUtf8BytesSlow(span, delimiter, quote: true);
+            return ref buffer.GetBufferReference(out pos, out capacity);
+        }
+
+        ref var dst = ref Unsafe.Add(ref buf, pos);
+        bool clean;
+        if (Vector256.IsHardwareAccelerated && len >= 32)
+        {
+            clean = TryCopyCleanUtf8Vector256(ref src, ref dst, len, delimiter);
+        }
+        else if (Vector128.IsHardwareAccelerated && len >= 16)
+        {
+            clean = TryCopyCleanUtf8Vector128(ref src, ref dst, len, delimiter);
+        }
+        else
+        {
+            clean = TryCopyCleanUtf8Short(ref src, ref dst, len, delimiter);
+        }
+
+        if (clean)
+        {
+            pos += len;
+            return ref buf;
+        }
+
+        buffer._pos = pos;
+        buffer.WriteUtf8BytesSlow(span, delimiter, quote: false);
+        return ref buffer.GetBufferReference(out pos, out capacity);
+    }
+
+    /// <summary>
+    /// Writes a nullable <see cref="Utf8String"/> directly at <paramref name="pos"/> into <paramref name="buf"/>.
+    /// </summary>
+    /// <param name="buffer">The owning UTF-8 buffer.</param>
+    /// <param name="buf">Reference to byte 0 of the backing buffer.</param>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="capacity">Current backing buffer length.</param>
+    /// <param name="value">Nullable UTF-8 string value.</param>
+    /// <param name="delimiter">Active ASCII delimiter byte.</param>
+    /// <param name="isFirstField">Whether this is the first column in the row.</param>
+    /// <param name="isOnlyField">Whether this is the only column in the row.</param>
+    /// <returns>The active reference to byte 0 of the backing buffer (updated if the slow path grew the buffer).</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static ref byte WriteNullableUtf8StringAt(
+        AxonUtf8Buffer buffer,
+        ref byte buf,
+        scoped ref int pos,
+        scoped ref int capacity,
+        Utf8String? value,
+        byte delimiter,
+        bool isFirstField,
+        bool isOnlyField)
+    {
+        if (!value.HasValue)
+        {
+            Unsafe.Add(ref buf, pos++) = (byte)'_';
+            return ref buf;
+        }
+
+        return ref WriteUtf8StringAt(buffer, ref buf, ref pos, ref capacity, value.Value, delimiter, isFirstField, isOnlyField);
+    }
+
+    /// <summary>
+    /// Resets the write position to zero so the rented backing buffer can be reused with zero allocations.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Reset() => _pos = 0;
+
+    /// <summary>
     /// Ensures at least <paramref name="required"/> additional bytes fit in the rented buffer.
     /// </summary>
     /// <param name="required">The required additional byte capacity.</param>
@@ -66,6 +481,50 @@ public sealed class AxonUtf8Buffer : IDisposable
             Grow(required);
         }
     }
+
+    /// <summary>
+    /// Returns a direct reference to the backing buffer along with current position and capacity
+    /// for register-resident row serialization loops in source-generated codecs.
+    /// </summary>
+    /// <param name="pos">Current write position.</param>
+    /// <param name="capacity">Current backing buffer length.</param>
+    /// <returns>Reference to byte 0 of the backing buffer.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public ref byte GetBufferReference(out int pos, out int capacity)
+    {
+        pos = _pos;
+        var buf = _buffer;
+        capacity = buf.Length;
+        return ref MemoryMarshal.GetArrayDataReference(buf);
+    }
+
+    /// <summary>
+    /// Commits <paramref name="currentPos"/>, grows the backing buffer to fit at least <paramref name="required"/>
+    /// additional bytes, and returns the updated buffer reference and capacity.
+    /// </summary>
+    /// <param name="currentPos">Current write position before growth.</param>
+    /// <param name="required">Additional bytes required.</param>
+    /// <param name="capacity">Updated backing buffer length.</param>
+    /// <returns>Reference to byte 0 of the grown backing buffer.</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public ref byte GrowAndGetReference(int currentPos, int required, out int capacity)
+    {
+        _pos = currentPos;
+        Grow(required);
+        var buf = _buffer;
+        capacity = buf.Length;
+        return ref MemoryMarshal.GetArrayDataReference(buf);
+    }
+
+    /// <summary>
+    /// Updates the buffer write position after a register-resident serialization loop.
+    /// </summary>
+    /// <param name="pos">The new write position.</param>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void SetPosition(int pos) => _pos = pos;
 
     /// <summary>
     /// Writes a compact AXON block header into the UTF-8 buffer.
@@ -382,6 +841,95 @@ public sealed class AxonUtf8Buffer : IDisposable
         }
 
         WriteUtf8Slow(span, delimiter, quote: false);
+    }
+
+    /// <summary>
+    /// Writes a native <see cref="Utf8String"/> field with zero UTF-16 transcoding using a fused single-pass SIMD/SWAR scan-and-copy fast path.
+    /// </summary>
+    /// <param name="value">The UTF-8 string value.</param>
+    /// <param name="delimiter">The active ASCII delimiter byte.</param>
+    /// <param name="isFirstField">Whether this is the first column in the row.</param>
+    /// <param name="isOnlyField">Whether this is the only column in the row.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public void WriteUtf8String(Utf8String value, byte delimiter, bool isFirstField = false, bool isOnlyField = false)
+    {
+        var span = value.Span;
+        var len = span.Length;
+        if (len == 0)
+        {
+            if (isOnlyField)
+            {
+                WriteRaw("\"\""u8);
+            }
+
+            return;
+        }
+
+        EnsureCapacity(len);
+        WriteUtf8SpanUnchecked(span, delimiter, isFirstField);
+    }
+
+    /// <summary>
+    /// Writes a native <see cref="Utf8String"/> field assuming at least <c>Math.Max(2, value.ByteLength)</c> bytes of capacity were reserved.
+    /// </summary>
+    /// <param name="value">The UTF-8 string value.</param>
+    /// <param name="delimiter">The active ASCII delimiter byte.</param>
+    /// <param name="isFirstField">Whether this is the first column in the row.</param>
+    /// <param name="isOnlyField">Whether this is the only column in the row.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public void WriteUtf8StringUnchecked(Utf8String value, byte delimiter, bool isFirstField = false, bool isOnlyField = false)
+    {
+        var span = value.Span;
+        if (span.IsEmpty)
+        {
+            if (isOnlyField)
+            {
+                WriteByteUnchecked((byte)'"');
+                WriteByteUnchecked((byte)'"');
+            }
+
+            return;
+        }
+
+        WriteUtf8SpanUnchecked(span, delimiter, isFirstField);
+    }
+
+    /// <summary>
+    /// Writes a nullable <see cref="Utf8String"/> field with zero UTF-16 transcoding.
+    /// </summary>
+    /// <param name="value">The nullable UTF-8 string value.</param>
+    /// <param name="delimiter">The active ASCII delimiter byte.</param>
+    /// <param name="isFirstField">Whether this is the first column in the row.</param>
+    /// <param name="isOnlyField">Whether this is the only column in the row.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteNullableUtf8String(Utf8String? value, byte delimiter, bool isFirstField = false, bool isOnlyField = false)
+    {
+        if (!value.HasValue)
+        {
+            WriteNull();
+            return;
+        }
+
+        WriteUtf8String(value.Value, delimiter, isFirstField, isOnlyField);
+    }
+
+    /// <summary>
+    /// Writes a nullable <see cref="Utf8String"/> field assuming at least <c>Math.Max(2, value.ByteLength)</c> bytes of capacity were reserved.
+    /// </summary>
+    /// <param name="value">The nullable UTF-8 string value.</param>
+    /// <param name="delimiter">The active ASCII delimiter byte.</param>
+    /// <param name="isFirstField">Whether this is the first column in the row.</param>
+    /// <param name="isOnlyField">Whether this is the only column in the row.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteNullableUtf8StringUnchecked(Utf8String? value, byte delimiter, bool isFirstField = false, bool isOnlyField = false)
+    {
+        if (!value.HasValue)
+        {
+            WriteNullUnchecked();
+            return;
+        }
+
+        WriteUtf8StringUnchecked(value.Value, delimiter, isFirstField, isOnlyField);
     }
 
     /// <summary>
@@ -746,6 +1294,80 @@ public sealed class AxonUtf8Buffer : IDisposable
     }
 
     /// <summary>
+    /// Writes a <see cref="decimal"/> value assuming at least 32 bytes of capacity were reserved.
+    /// </summary>
+    /// <param name="value">The decimal value.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public void WriteDecimalUnchecked(decimal value)
+    {
+        int flags;
+        uint hi;
+        ulong mantissa;
+        if (BitConverter.IsLittleEndian)
+        {
+            ref readonly var raw = ref Unsafe.As<decimal, DecimalRaw>(ref value);
+            flags = raw.Flags;
+            hi = raw.Hi32;
+            mantissa = raw.Lo64;
+        }
+        else
+        {
+            ReadDecimalPartsBigEndian(value, out flags, out hi, out mantissa);
+        }
+
+        if (hi != 0)
+        {
+            WriteDecimalFallback(value);
+            return;
+        }
+
+        var scale = (flags >> 16) & 0xFF;
+        ref var dst = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), _pos);
+        var written = 0;
+
+        if (flags < 0 && mantissa != 0)
+        {
+            dst = (byte)'-';
+            written = 1;
+            dst = ref Unsafe.Add(ref dst, 1);
+        }
+
+        if (scale == 2)
+        {
+            _pos += written + WriteScale2UInt64(ref dst, mantissa);
+            return;
+        }
+
+        if (scale == 0)
+        {
+            written += mantissa <= uint.MaxValue
+                ? WriteUInt32Core(ref dst, (uint)mantissa)
+                : WriteUInt64General(ref dst, mantissa);
+            _pos += written;
+            return;
+        }
+
+        written += WriteScaledUInt64(ref dst, mantissa, scale);
+        _pos += written;
+    }
+
+    /// <summary>
+    /// Writes a nullable <see cref="decimal"/> value assuming at least 32 bytes of capacity were reserved.
+    /// </summary>
+    /// <param name="value">The nullable decimal value.</param>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void WriteNullableDecimalUnchecked(decimal? value)
+    {
+        if (!value.HasValue)
+        {
+            WriteNullUnchecked();
+            return;
+        }
+
+        WriteDecimalUnchecked(value.Value);
+    }
+
+    /// <summary>
     /// Writes a <see cref="decimal"/> value.
     /// </summary>
     /// <param name="value">The decimal value.</param>
@@ -753,13 +1375,7 @@ public sealed class AxonUtf8Buffer : IDisposable
     public void WriteDecimal(decimal value)
     {
         EnsureCapacity(32);
-        if (Utf8Formatter.TryFormat(value, _buffer.AsSpan(_pos), out var written))
-        {
-            _pos += written;
-            return;
-        }
-
-        WriteRawAsciiOrUtf8(value.ToString(CultureInfo.InvariantCulture).AsSpan());
+        WriteDecimalUnchecked(value);
     }
 
     /// <summary>
@@ -1146,7 +1762,12 @@ public sealed class AxonUtf8Buffer : IDisposable
     public void WriteCompactDecimal(decimal value)
     {
         Span<byte> tmp = stackalloc byte[32];
-        if (!Utf8Formatter.TryFormat(value, tmp, out var written))
+        int written;
+        if (TryFormatDecimalFastUtf8(value, tmp, out written))
+        {
+            // Formatted via fast u64 mantissa path.
+        }
+        else if (!Utf8Formatter.TryFormat(value, tmp, out written))
         {
             WriteDecimal(value);
             return;
@@ -1222,6 +1843,14 @@ public sealed class AxonUtf8Buffer : IDisposable
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void PatchHeaderBytes(int offset, byte b0, byte b1)
+    {
+        ref var dst = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), offset);
+        dst = b0;
+        Unsafe.Add(ref dst, 1) = b1;
+    }
+
     internal void WriteCharsAsUtf8(ReadOnlySpan<char> chars)
     {
         if (chars.IsEmpty)
@@ -1281,7 +1910,43 @@ public sealed class AxonUtf8Buffer : IDisposable
             return 4;
         }
 
+        if (value < 100_000_000u)
+        {
+            var hi = value / 10_000u;
+            var lo = (int)(value - (hi * 10_000u));
+            var hiLen = WriteUInt32UpTo4Digits(ref dst, hi);
+            Write4Digits(ref dst, hiLen, lo);
+            return hiLen + 4;
+        }
+
         return WriteUInt64General(ref dst, value);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int WriteUInt32UpTo4Digits(ref byte dst, uint value)
+    {
+        if (value < 10u)
+        {
+            dst = (byte)('0' + value);
+            return 1;
+        }
+
+        if (value < 100u)
+        {
+            Write2Digits(ref dst, 0, (int)value);
+            return 2;
+        }
+
+        if (value < 1000u)
+        {
+            var q = (value * 5243u) >> 19;
+            dst = (byte)('0' + q);
+            Write2Digits(ref dst, 1, (int)(value - (q * 100u)));
+            return 3;
+        }
+
+        Write4Digits(ref dst, 0, (int)value);
+        return 4;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -1561,6 +2226,341 @@ public sealed class AxonUtf8Buffer : IDisposable
         return true;
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool HasUnicodeBoundaryWhitespace(ReadOnlySpan<byte> span)
+    {
+        if (span[0] >= 0x80
+            && Rune.DecodeFromUtf8(span, out var firstRune, out _) == OperationStatus.Done
+            && Rune.IsWhiteSpace(firstRune))
+        {
+            return true;
+        }
+
+        if (span[^1] >= 0x80
+            && Rune.DecodeLastFromUtf8(span, out var lastRune, out _) == OperationStatus.Done
+            && Rune.IsWhiteSpace(lastRune))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ReadDecimalPartsBigEndian(decimal value, out int flags, out uint hi, out ulong mantissa)
+    {
+        Span<int> bits = stackalloc int[4];
+        _ = decimal.GetBits(value, bits);
+        flags = bits[3];
+        hi = (uint)bits[2];
+        mantissa = ((ulong)(uint)bits[1] << 32) | (uint)bits[0];
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static int WriteScale2UInt64(ref byte dst, ulong mantissa)
+    {
+        int intLen;
+        int fracPart;
+        if (mantissa <= uint.MaxValue)
+        {
+            var m32 = (uint)mantissa;
+            var intPart32 = m32 / 100u;
+            fracPart = (int)(m32 - (intPart32 * 100u));
+            intLen = WriteUInt32Core(ref dst, intPart32);
+        }
+        else
+        {
+            var intPart = mantissa / 100ul;
+            fracPart = (int)(mantissa - (intPart * 100ul));
+            intLen = intPart <= uint.MaxValue
+                ? WriteUInt32Core(ref dst, (uint)intPart)
+                : WriteUInt64General(ref dst, intPart);
+        }
+
+        Unsafe.Add(ref dst, intLen) = (byte)'.';
+        Write2Digits(ref dst, intLen + 1, fracPart);
+        return intLen + 3;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool TryFormatDecimalFastUtf8(decimal value, Span<byte> destination, out int written)
+    {
+        int flags;
+        uint hi;
+        ulong mantissa;
+        if (BitConverter.IsLittleEndian)
+        {
+            ref readonly var raw = ref Unsafe.As<decimal, DecimalRaw>(ref value);
+            flags = raw.Flags;
+            hi = raw.Hi32;
+            mantissa = raw.Lo64;
+        }
+        else
+        {
+            ReadDecimalPartsBigEndian(value, out flags, out hi, out mantissa);
+        }
+
+        if (hi != 0u)
+        {
+            written = 0;
+            return false;
+        }
+
+        ref var dst = ref MemoryMarshal.GetReference(destination);
+        var prefix = 0;
+        if (flags < 0 && mantissa != 0ul)
+        {
+            dst = (byte)'-';
+            prefix = 1;
+            dst = ref Unsafe.Add(ref dst, 1);
+        }
+
+        var scale = (flags >> 16) & 0xFF;
+        if (scale == 2)
+        {
+            written = prefix + WriteScale2UInt64(ref dst, mantissa);
+            return true;
+        }
+
+        if (scale == 0)
+        {
+            written = prefix + (mantissa <= uint.MaxValue
+                ? WriteUInt32Core(ref dst, (uint)mantissa)
+                : WriteUInt64General(ref dst, mantissa));
+            return true;
+        }
+
+        written = prefix + WriteScaledUInt64(ref dst, mantissa, scale);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static int WriteScaledUInt64(ref byte dst, ulong mantissa, int scale)
+    {
+        Span<byte> tmp = stackalloc byte[20];
+        ref var tmpRef = ref MemoryMarshal.GetReference(tmp);
+        var p = 20;
+        var value = mantissa;
+
+        while (value >= 100ul)
+        {
+#if NET11_0_OR_GREATER
+            var q = Math.BigMul(value >> 2, 0x28F5_C28F_5C28_F5C3UL, out _) >> 2;
+            var r = (int)(value - (q * 100ul));
+#else
+            var q = value / 100ul;
+            var r = (int)(value - (q * 100ul));
+#endif
+            value = q;
+            p -= 2;
+            Write2Digits(ref tmpRef, p, r);
+        }
+
+        if (value >= 10ul)
+        {
+            p -= 2;
+            Write2Digits(ref tmpRef, p, (int)value);
+        }
+        else
+        {
+            Unsafe.Add(ref tmpRef, --p) = (byte)('0' + value);
+        }
+
+        var digitCount = 20 - p;
+        if (digitCount > scale)
+        {
+            var intDigits = digitCount - scale;
+            Unsafe.CopyBlockUnaligned(ref dst, ref Unsafe.Add(ref tmpRef, p), (uint)intDigits);
+            Unsafe.Add(ref dst, intDigits) = (byte)'.';
+            Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref dst, intDigits + 1), ref Unsafe.Add(ref tmpRef, p + intDigits), (uint)scale);
+            return digitCount + 1;
+        }
+
+        dst = (byte)'0';
+        Unsafe.Add(ref dst, 1) = (byte)'.';
+        var leadingZeros = scale - digitCount;
+        for (var z = 0; z < leadingZeros; z++)
+        {
+            Unsafe.Add(ref dst, 2 + z) = (byte)'0';
+        }
+
+        Unsafe.CopyBlockUnaligned(ref Unsafe.Add(ref dst, 2 + leadingZeros), ref Unsafe.Add(ref tmpRef, p), (uint)digitCount);
+        return 2 + scale;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool TryCopyCleanUtf8Vector256(ref byte src, ref byte dst, int len, byte delimiter)
+    {
+        var vDelim = Vector256.Create(delimiter);
+        var vQuote = Vector256.Create((byte)'"');
+        var vSlash = Vector256.Create((byte)'\\');
+        var vSpace = Vector256.Create((byte)0x20);
+
+        var limit = len - 32;
+        var i = 0;
+        while (i <= limit)
+        {
+            var v = Vector256.LoadUnsafe(ref Unsafe.Add(ref src, i));
+            var bad = Vector256.Equals(v, vDelim)
+                | Vector256.Equals(v, vQuote)
+                | Vector256.Equals(v, vSlash)
+                | Vector256.LessThan(v, vSpace);
+            if (bad != Vector256<byte>.Zero)
+            {
+                return false;
+            }
+
+            v.StoreUnsafe(ref Unsafe.Add(ref dst, i));
+            i += 32;
+        }
+
+        if (i < len)
+        {
+            var v = Vector256.LoadUnsafe(ref Unsafe.Add(ref src, limit));
+            var bad = Vector256.Equals(v, vDelim)
+                | Vector256.Equals(v, vQuote)
+                | Vector256.Equals(v, vSlash)
+                | Vector256.LessThan(v, vSpace);
+            if (bad != Vector256<byte>.Zero)
+            {
+                return false;
+            }
+
+            v.StoreUnsafe(ref Unsafe.Add(ref dst, limit));
+        }
+
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool TryCopyCleanUtf8Vector128(ref byte src, ref byte dst, int len, byte delimiter)
+    {
+        var vDelim = Vector128.Create(delimiter);
+        var vQuote = Vector128.Create((byte)'"');
+        var vSlash = Vector128.Create((byte)'\\');
+        var vSpace = Vector128.Create((byte)0x20);
+
+        var limit = len - 16;
+        var i = 0;
+        while (i <= limit)
+        {
+            var v = Vector128.LoadUnsafe(ref Unsafe.Add(ref src, i));
+            var bad = Vector128.Equals(v, vDelim)
+                | Vector128.Equals(v, vQuote)
+                | Vector128.Equals(v, vSlash)
+                | Vector128.LessThan(v, vSpace);
+            if (bad != Vector128<byte>.Zero)
+            {
+                return false;
+            }
+
+            v.StoreUnsafe(ref Unsafe.Add(ref dst, i));
+            i += 16;
+        }
+
+        if (i < len)
+        {
+            var v = Vector128.LoadUnsafe(ref Unsafe.Add(ref src, limit));
+            var bad = Vector128.Equals(v, vDelim)
+                | Vector128.Equals(v, vQuote)
+                | Vector128.Equals(v, vSlash)
+                | Vector128.LessThan(v, vSpace);
+            if (bad != Vector128<byte>.Zero)
+            {
+                return false;
+            }
+
+            v.StoreUnsafe(ref Unsafe.Add(ref dst, limit));
+        }
+
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool IsCleanUtf8Word64(ulong word, ulong repDelim)
+    {
+        var low7 = word & 0x7F7F_7F7F_7F7F_7F7FUL;
+        var ctrl = ~(word | (low7 + 0x6060_6060_6060_6060UL));
+
+        var xDelim = word ^ repDelim;
+        var hasDelim = (xDelim - 0x0101_0101_0101_0101UL) & ~xDelim;
+
+        var xQuote = word ^ 0x2222_2222_2222_2222UL;
+        var hasQuote = (xQuote - 0x0101_0101_0101_0101UL) & ~xQuote;
+
+        var xSlash = word ^ 0x5C5C_5C5C_5C5C_5C5CUL;
+        var hasSlash = (xSlash - 0x0101_0101_0101_0101UL) & ~xSlash;
+
+        return ((ctrl | hasDelim | hasQuote | hasSlash) & 0x8080_8080_8080_8080UL) == 0;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool IsCleanUtf8Word32(uint word, uint repDelim)
+    {
+        var low7 = word & 0x7F7F_7F7Fu;
+        var ctrl = ~(word | (low7 + 0x6060_6060u));
+
+        var xDelim = word ^ repDelim;
+        var hasDelim = (xDelim - 0x0101_0101u) & ~xDelim;
+
+        var xQuote = word ^ 0x2222_2222u;
+        var hasQuote = (xQuote - 0x0101_0101u) & ~xQuote;
+
+        var xSlash = word ^ 0x5C5C_5C5Cu;
+        var hasSlash = (xSlash - 0x0101_0101u) & ~xSlash;
+
+        return ((ctrl | hasDelim | hasQuote | hasSlash) & 0x8080_8080u) == 0u;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool TryCopyCleanUtf8Short(ref byte src, ref byte dst, int len, byte delimiter)
+    {
+        if (len >= 8)
+        {
+            var repDelim = 0x0101_0101_0101_0101UL * delimiter;
+            var w0 = Unsafe.ReadUnaligned<ulong>(ref src);
+            var tailOffset = len - 8;
+            var w1 = Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref src, tailOffset));
+            if (!IsCleanUtf8Word64(w0, repDelim) || !IsCleanUtf8Word64(w1, repDelim))
+            {
+                return false;
+            }
+
+            Unsafe.WriteUnaligned(ref dst, w0);
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref dst, tailOffset), w1);
+            return true;
+        }
+
+        if (len >= 4)
+        {
+            var repDelim32 = 0x0101_0101u * delimiter;
+            var w0 = Unsafe.ReadUnaligned<uint>(ref src);
+            var tailOffset = len - 4;
+            var w1 = Unsafe.ReadUnaligned<uint>(ref Unsafe.Add(ref src, tailOffset));
+            if (!IsCleanUtf8Word32(w0, repDelim32) || !IsCleanUtf8Word32(w1, repDelim32))
+            {
+                return false;
+            }
+
+            Unsafe.WriteUnaligned(ref dst, w0);
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref dst, tailOffset), w1);
+            return true;
+        }
+
+        for (var i = 0; i < len; i++)
+        {
+            var b = Unsafe.Add(ref src, i);
+            if (b < 0x20 || b == delimiter || b == (byte)'"' || b == (byte)'\\')
+            {
+                return false;
+            }
+
+            Unsafe.Add(ref dst, i) = b;
+        }
+
+        return true;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     private bool TryWriteCleanAsciiSimd(ReadOnlySpan<char> span, byte delimiter)
     {
@@ -1592,6 +2592,80 @@ public sealed class AxonUtf8Buffer : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WriteDecimalFallback(decimal value)
+    {
+        if (Utf8Formatter.TryFormat(value, _buffer.AsSpan(_pos), out var written))
+        {
+            _pos += written;
+            return;
+        }
+
+        WriteRawAsciiOrUtf8(value.ToString(CultureInfo.InvariantCulture).AsSpan());
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private void WriteUtf8SpanUnchecked(ReadOnlySpan<byte> span, byte delimiter, bool isFirstField)
+    {
+        var len = span.Length;
+        ref var src = ref MemoryMarshal.GetReference(span);
+        var first = src;
+        var last = Unsafe.Add(ref src, len - 1);
+        if ((len == 1 && first == (byte)'_')
+            || (isFirstField && first is (byte)'~' or (byte)'@' or (byte)'`')
+            || first <= (byte)' '
+            || last <= (byte)' '
+            || ((first | last) >= 0x80 && HasUnicodeBoundaryWhitespace(span)))
+        {
+            WriteUtf8BytesSlow(span, delimiter, quote: true);
+            return;
+        }
+
+        ref var dst = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_buffer), _pos);
+        bool clean;
+        if (Vector256.IsHardwareAccelerated && len >= 32)
+        {
+            clean = TryCopyCleanUtf8Vector256(ref src, ref dst, len, delimiter);
+        }
+        else if (Vector128.IsHardwareAccelerated && len >= 16)
+        {
+            clean = TryCopyCleanUtf8Vector128(ref src, ref dst, len, delimiter);
+        }
+        else
+        {
+            clean = TryCopyCleanUtf8Short(ref src, ref dst, len, delimiter);
+        }
+
+        if (clean)
+        {
+            _pos += len;
+            return;
+        }
+
+        WriteUtf8BytesSlow(span, delimiter, quote: false);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WriteUtf8BytesSlow(ReadOnlySpan<byte> utf8, byte delimiter, bool quote)
+    {
+        EnsureCapacity((utf8.Length * 2) + 2);
+
+        if (quote)
+        {
+            WriteByteUnchecked((byte)'"');
+        }
+
+        for (var i = 0; i < utf8.Length; i++)
+        {
+            WriteEscapedByte(utf8[i], delimiter, quote);
+        }
+
+        if (quote)
+        {
+            WriteByteUnchecked((byte)'"');
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private void WriteUtf8Slow(ReadOnlySpan<char> span, byte delimiter, bool quote)
     {
         var maxBytes = Encoding.UTF8.GetMaxByteCount(span.Length);
@@ -1599,23 +2673,7 @@ public sealed class AxonUtf8Buffer : IDisposable
         try
         {
             var utf8Len = Encoding.UTF8.GetBytes(span, rented);
-            var utf8 = rented.AsSpan(0, utf8Len);
-            EnsureCapacity((utf8Len * 2) + 2);
-
-            if (quote)
-            {
-                WriteByteUnchecked((byte)'"');
-            }
-
-            for (var i = 0; i < utf8.Length; i++)
-            {
-                WriteEscapedByte(utf8[i], delimiter, quote);
-            }
-
-            if (quote)
-            {
-                WriteByteUnchecked((byte)'"');
-            }
+            WriteUtf8BytesSlow(rented.AsSpan(0, utf8Len), delimiter, quote);
         }
         finally
         {
@@ -1698,5 +2756,13 @@ public sealed class AxonUtf8Buffer : IDisposable
         var old = _buffer;
         _buffer = next;
         ArrayPool<byte>.Shared.Return(old);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly struct DecimalRaw
+    {
+        public readonly int Flags;
+        public readonly uint Hi32;
+        public readonly ulong Lo64;
     }
 }

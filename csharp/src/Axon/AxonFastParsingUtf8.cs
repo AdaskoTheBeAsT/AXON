@@ -85,9 +85,161 @@ internal static class AxonFastParsingUtf8
     public static bool TryParseUInt64(ReadOnlySpan<byte> s, out ulong value) =>
         Utf8Parser.TryParse(s, out value, out var consumed) && consumed == s.Length;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static bool TryParseDecimal(ReadOnlySpan<byte> s, out decimal value)
+    {
+        var len = s.Length;
+        if (len == 0)
+        {
+            value = 0m;
+            return false;
+        }
+
+        ref var src = ref MemoryMarshal.GetReference(s);
+        var d0 = (uint)(src - (byte)'0');
+        if (d0 <= 9u && len <= 19)
+        {
+            if (len >= 4
+                && Unsafe.Add(ref src, len - 3) == (byte)'.'
+                && TryParseUnsignedScale2DecimalUtf8(ref src, start: 0, len, d0, out value))
+            {
+                return true;
+            }
+
+            return TryParseDecimalGeneralUtf8(s, ref src, start: 0, negative: false, out value);
+        }
+
+        return TryParseDecimalSignedOrFallbackUtf8(s, out value);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static bool TryParseInt32Fast(ref byte src, int start, int len, out int value)
+    {
+        if (len <= 0)
+        {
+            value = 0;
+            return false;
+        }
+
+        var b0 = Unsafe.Add(ref src, start);
+        var d0 = (uint)(b0 - (byte)'0');
+        if (d0 <= 9u && len <= 9)
+        {
+            var acc = (int)d0;
+            for (var i = 1; i < len; i++)
+            {
+                var d = (uint)(Unsafe.Add(ref src, start + i) - (byte)'0');
+                if (d > 9u)
+                {
+                    value = 0;
+                    return false;
+                }
+
+                acc = (acc * 10) + (int)d;
+            }
+
+            value = acc;
+            return true;
+        }
+
+        return TryParseInt32(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref src, start), len), out value);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static bool TryParseInt64Fast(ref byte src, int start, int len, out long value)
+    {
+        if (len <= 0)
+        {
+            value = 0;
+            return false;
+        }
+
+        var b0 = Unsafe.Add(ref src, start);
+        var d0 = (uint)(b0 - (byte)'0');
+        if (d0 <= 9u && len <= 18)
+        {
+            long acc = d0;
+            for (var i = 1; i < len; i++)
+            {
+                var d = (uint)(Unsafe.Add(ref src, start + i) - (byte)'0');
+                if (d > 9u)
+                {
+                    value = 0;
+                    return false;
+                }
+
+                acc = (acc * 10L) + d;
+            }
+
+            value = acc;
+            return true;
+        }
+
+        return TryParseInt64(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref src, start), len), out value);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static bool TryParseDecimalFast(ref byte src, int start, int len, out decimal value)
+    {
+        if (len <= 0)
+        {
+            value = 0m;
+            return false;
+        }
+
+        var b0 = Unsafe.Add(ref src, start);
+        var d0 = (uint)(b0 - (byte)'0');
+        if (d0 <= 9u && len <= 19)
+        {
+            if (len >= 4
+                && Unsafe.Add(ref src, start + len - 3) == (byte)'.'
+                && TryParseUnsignedScale2DecimalUtf8(ref src, start, len, d0, out value))
+            {
+                return true;
+            }
+
+            return TryParseUnsignedDecimalGeneral(ref src, start, len, d0, out value);
+        }
+
+        return TryParseDecimal(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref src, start), len), out value);
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryParseDecimal(ReadOnlySpan<byte> s, out decimal value) =>
-        decimal.TryParse(s, FloatStyles, CultureInfo.InvariantCulture, out value);
+    public static bool TryParseBoolFast(ref byte src, int start, int len, out bool value)
+    {
+        if (len == 1)
+        {
+            var b = Unsafe.Add(ref src, start);
+            if (b == (byte)'1')
+            {
+                value = true;
+                return true;
+            }
+
+            if (b == (byte)'0')
+            {
+                value = false;
+                return true;
+            }
+        }
+
+        return TryParseBoolean(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref src, start), len), strict: true, out value);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static decimal MakeDecimal(ulong lo64, uint hi32, bool negative, int scale)
+    {
+        if (BitConverter.IsLittleEndian)
+        {
+            AxonDecimalRaw raw = default;
+            raw.Flags = (scale << 16) | (negative ? int.MinValue : 0);
+            raw.Hi32 = hi32;
+            raw.Lo64 = lo64;
+            return Unsafe.As<AxonDecimalRaw, decimal>(ref raw);
+        }
+
+        return new decimal((int)(uint)lo64, (int)(uint)(lo64 >> 32), (int)hi32, negative, (byte)scale);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryParseDouble(ReadOnlySpan<byte> s, out double value)
@@ -173,19 +325,7 @@ internal static class AxonFastParsingUtf8
             return true;
         }
 
-        Span<char> chars = stackalloc char[Math.Min(s.Length, 64)];
-        if (s.Length <= chars.Length)
-        {
-            for (var i = 0; i < s.Length; i++)
-            {
-                chars[i] = (char)s[i];
-            }
-
-            return AxonFastParsing.TryParseTimestamp(chars[..s.Length], baseDate, out value);
-        }
-
-        value = default;
-        return false;
+        return TryParseTimestampFallback(s, baseDate, out value);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -255,6 +395,195 @@ internal static class AxonFastParsingUtf8
         return s.Length - offset >= 3 && s[offset] == (byte)'0' && s[offset + 1] is (byte)'x' or (byte)'X';
     }
 #endif
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool TryParseUnsignedScale2DecimalUtf8(ref byte src, int start, int len, uint d0, out decimal value)
+    {
+        var intEnd = len - 3;
+        ulong acc = d0;
+        for (var i = 1; i < intEnd; i++)
+        {
+            var d = (uint)(Unsafe.Add(ref src, start + i) - (byte)'0');
+            if (d > 9u)
+            {
+                value = 0m;
+                return false;
+            }
+
+            acc = (acc * 10ul) + d;
+        }
+
+        var f1 = (uint)(Unsafe.Add(ref src, start + len - 2) - (byte)'0');
+        var f2 = (uint)(Unsafe.Add(ref src, start + len - 1) - (byte)'0');
+        if (f1 > 9u || f2 > 9u)
+        {
+            value = 0m;
+            return false;
+        }
+
+        value = MakeDecimal((acc * 100ul) + (f1 * 10ul) + f2, 0u, negative: false, scale: 2);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool TryParseDecimalSignedOrFallbackUtf8(ReadOnlySpan<byte> s, out decimal value)
+    {
+        if (!TryConsumeSign(s, out var start, out var negative))
+        {
+            value = 0m;
+            return false;
+        }
+
+        if (s.Length - start > 19)
+        {
+            // Allow 29 digits plus a decimal point. Short integer parts use the framework parser.
+            if (s.Length - start <= 30 && BitConverter.IsLittleEndian
+                && s[start] != (byte)'.' && s[start + 1] != (byte)'.'
+                && TryParseLongDecimalUtf8(s, start, negative, out value))
+            {
+                return true;
+            }
+
+            return decimal.TryParse(s, FloatStyles, CultureInfo.InvariantCulture, out value);
+        }
+
+        return TryParseDecimalGeneralUtf8(s, ref MemoryMarshal.GetReference(s), start, negative, out value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool TryParseLongDecimalUtf8(ReadOnlySpan<byte> s, int start, bool negative, out decimal value)
+    {
+        value = default;
+        ref var src = ref MemoryMarshal.GetReference(s);
+        if (!TryRead8DigitsSwar(ref src, start, out var first) || !TryRead8DigitsSwar(ref src, start + 8, out var second))
+        {
+            return false;
+        }
+
+        var leading = ((ulong)first * 100_000_000UL) + (uint)second;
+        ulong trailing = 0;
+        ulong power = 1;
+        var dotPos = -1;
+        for (var i = start + 16; i < s.Length; i++)
+        {
+            var b = s[i];
+            var digit = (uint)(b - (byte)'0');
+            if (digit <= 9u)
+            {
+                trailing = (trailing * 10UL) + digit;
+                power *= 10UL;
+            }
+            else if (b == (byte)'.' && dotPos < 0)
+            {
+                dotPos = i;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        var coefficient = ((UInt128)leading * power) + trailing;
+        var high = (ulong)(coefficient >> 64);
+        if (high > uint.MaxValue)
+        {
+            // Let the framework handle coefficients that need scale reduction or overflow handling.
+            return false;
+        }
+
+        var scale = dotPos < 0 ? 0 : s.Length - dotPos - 1;
+        value = MakeDecimal((ulong)coefficient, (uint)high, negative, scale);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool TryParseDecimalGeneralUtf8(ReadOnlySpan<byte> s, ref byte src, int start, bool negative, out decimal value)
+    {
+        var len = s.Length;
+        ulong acc = 0ul;
+        var digits = 0;
+        var dotPos = -1;
+
+        for (var i = start; i < len; i++)
+        {
+            var b = Unsafe.Add(ref src, i);
+            var d = (uint)(b - (byte)'0');
+            if (d <= 9u)
+            {
+                acc = (acc * 10ul) + d;
+                digits++;
+            }
+            else if (b == (byte)'.' && dotPos < 0)
+            {
+                dotPos = i;
+            }
+            else
+            {
+                return decimal.TryParse(s, FloatStyles, CultureInfo.InvariantCulture, out value);
+            }
+        }
+
+        if (digits == 0 || digits > 18)
+        {
+            return decimal.TryParse(s, FloatStyles, CultureInfo.InvariantCulture, out value);
+        }
+
+        var scale = dotPos >= 0 ? len - dotPos - 1 : 0;
+        value = MakeDecimal(acc, 0u, negative, scale);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool TryParseUnsignedDecimalGeneral(ref byte src, int start, int len, uint d0, out decimal value)
+    {
+        ulong acc = d0;
+        var digits = 1;
+        var dotPos = -1;
+        for (var i = 1; i < len; i++)
+        {
+            var b = Unsafe.Add(ref src, start + i);
+            var d = (uint)(b - (byte)'0');
+            if (d <= 9u)
+            {
+                acc = (acc * 10ul) + d;
+                digits++;
+            }
+            else if (b == (byte)'.' && dotPos < 0)
+            {
+                dotPos = i;
+            }
+            else
+            {
+                return TryParseDecimal(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref src, start), len), out value);
+            }
+        }
+
+        if (digits <= 18)
+        {
+            var scale = dotPos >= 0 ? len - dotPos - 1 : 0;
+            value = MakeDecimal(acc, 0u, negative: false, scale);
+            return true;
+        }
+
+        return TryParseDecimal(MemoryMarshal.CreateReadOnlySpan(ref Unsafe.Add(ref src, start), len), out value);
+    }
+
+    private static bool TryParseTimestampFallback(ReadOnlySpan<byte> s, DateTime? baseDate, out DateTime value)
+    {
+        if (s.Length <= 64)
+        {
+            Span<char> chars = stackalloc char[64];
+            for (var i = 0; i < s.Length; i++)
+            {
+                chars[i] = (char)s[i];
+            }
+
+            return AxonFastParsing.TryParseTimestamp(chars[..s.Length], baseDate, out value);
+        }
+
+        value = default;
+        return false;
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool TryParseIso8601TimePart(ReadOnlySpan<byte> s, ref byte r, long dateTicks, out DateTime value)
@@ -589,5 +918,13 @@ internal static class AxonFastParsingUtf8
         _cachedDay = day;
         _cachedDayTicks = ticks;
         return true;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct AxonDecimalRaw
+    {
+        public int Flags;
+        public uint Hi32;
+        public ulong Lo64;
     }
 }

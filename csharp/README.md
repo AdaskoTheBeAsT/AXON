@@ -3,10 +3,12 @@
 ![.NET](https://img.shields.io/badge/.NET-10.0%20%7C%2011.0-512BD4?style=flat&logo=dotnet)
 ![NativeAOT](https://img.shields.io/badge/NativeAOT-Compatible-brightgreen?style=flat)
 ![Tokens](https://img.shields.io/badge/Tokens--46%25%20to%20--68%25%20vs%20JSON-blue?style=flat)
-![Binary v3](https://img.shields.io/badge/Binary%20v3-4.03x%20faster%20vs%20STJ-brightgreen?style=flat)
+![UTF-8 Serialize](https://img.shields.io/badge/UTF--8%20Serialize-4.96x%20faster%20vs%20STJ-brightgreen?style=flat)
+![Binary v3](https://img.shields.io/badge/Binary%20v3-12.97x%20faster%20vs%20STJ-brightgreen?style=flat)
+![Utf8String](https://img.shields.io/badge/Utf8String-Zero--Copy%200B%20Buf%20Reuse-orange?style=flat)
 ![SIMD](https://img.shields.io/badge/SIMD-AVX2%2FSSE2%20Bitmask-purple?style=flat)
 
-High-performance, NativeAOT-compatible .NET serializer and parser for the **AXON v2.0** tabular, relational, and columnar binary format (100% backward-compatible with AXON v1.0 and legacy `@schema`/`@data`). Targets `net11.0` and `net10.0` (with `#if NET11_0_OR_GREATER` guards for `.NET 11`-only intrinsics and `Zstandard` compression), and includes an incremental Roslyn source generator (`Axon.SourceGenerators`) for zero-reflection, zero-boxing codecs.
+High-performance, NativeAOT-compatible .NET serializer and parser for the **AXON v2.0** tabular, relational, and columnar binary format (100% backward-compatible with AXON v1.0 and legacy `@schema`/`@data`). Targets `net11.0` and `net10.0` (with `#if NET11_0_OR_GREATER` guards for `.NET 11`-only intrinsics and `Zstandard` compression), includes the native UTF-8 value type **`Axon.Utf8String`** for zero-copy/zero-transcode pipelines, and ships an incremental Roslyn source generator (`Axon.SourceGenerators`) for zero-reflection, zero-boxing codecs.
 
 ```text
 # AXON v1.0 Compact (Default)
@@ -39,69 +41,87 @@ Measured on Windows 11, Intel Core i9-13980HX, `.NET SDK 11.0.100`, BenchmarkDot
 
 *\* AXON v1 TimeSeries mode (`SerializeTimeSeries`). All 5 datasets verified 100% lossless via `--verify`.*
 
-### Serialize Speed & Memory (1,000 Employees, 7 cols, UTF-16 `string`)
+### Serialize Speed & Memory — 1,000 Employees (7 cols, All TOON Libs + STJ + Rust)
 
-| Method | Mean | vs STJ (Refl) | Allocated |
-|--------|-----:|--------------:|----------:|
-| **AXON (SourceGen)** | **81.64 μs** | **2.56x faster** | **124.74 KB** |
-| **AXON (Reflection)** | **83.54 μs** | **2.50x faster** | **124.73 KB** |
-| ToonNet.Core 4.0.2 (SourceGen) | 124.77 μs | 1.68x faster | 135.06 KB |
-| ToonNet.Core 4.0.2 (Reflection) | 162.68 μs | 1.28x faster | 135.06 KB |
-| System.Text.Json (SourceGen) | 167.75 μs | 1.25x faster | 281.08 KB |
-| Cysharp ToonEncoder 2.0.0 (SG) | 185.18 μs | 1.13x faster | 134.75 KB |
-| System.Text.Json (Reflection) | 208.99 μs | baseline | 281.39 KB |
-| Toon.DotNet 4.1.1 | 1,523.39 μs | 7.29x slower | 2,364.26 KB |
-| Toon.Format 1.0.0 (Official) | 1,875.51 μs | 8.97x slower | 3,655.95 KB |
+| Library / Format | Mean | vs STJ UTF-8 | vs Fastest TOON | Allocated |
+|------------------|-----:|-------------:|----------------:|----------:|
+| **AXON Binary v3 `Utf8String`** | **13.03 μs** | **7.83x faster** | **9.35x faster** | **62.27 KB** |
+| *Rust AXON v1 (`&str`, reuse buf)* | *14.13 μs* | *7.22x faster* | *8.62x faster* | *0 B* |
+| *Rust AXON Binary v3 (`&str`)* | *19.28 μs* | *5.29x faster* | *6.32x faster* | *63.7 KB* |
+| **AXON UTF-8 `Utf8String` (SG, reuse buf)** | **20.56 μs** | **4.96x faster** | **5.93x faster** | **0 B** |
+| **AXON UTF-8 `Utf8String` (SG, alloc)** | **23.72 μs** | **4.30x faster** | **5.14x faster** | **62.38 KB** |
+| **AXON UTF-8 `string` (SG, alloc)** | **34.10 μs** | **2.99x faster** | **3.57x faster** | **62.38 KB** |
+| **AXON Binary v3 `string`** | **44.71 μs** | **2.28x faster** | **2.73x faster** | **62.26 KB** |
+| **AXON UTF-16 `string` (SourceGen)** | **64.23 μs** | **1.59x faster** | **1.90x faster** | **124.74 KB** |
+| **AXON UTF-16 `string` (Reflection)** | **66.95 μs** | **1.52x faster** | **1.82x faster** | **124.73 KB** |
+| System.Text.Json UTF-8 (SourceGen) | 102.01 μs | baseline | 1.19x faster | 140.56 KB |
+| ToonNet.Core 4.0.2 (SourceGen) | 121.86 μs | 1.19x slower | baseline (TOON) | 135.06 KB |
+| AXON Zstd: UTF-8 + Zstd (`string`) | 160.87 μs | 1.58x slower | 1.32x slower | **15.62 KB** |
+| ToonNet.Core 4.0.2 (Reflection) | 161.00 μs | 1.58x slower | 1.32x slower | 135.06 KB |
+| System.Text.Json UTF-16 (SourceGen) | 167.26 μs | 1.64x slower | 1.37x slower | 281.08 KB |
+| Cysharp ToonEncoder 2.0.0 (SG) | 181.10 μs | 1.78x slower | 1.49x slower | 134.75 KB |
+| System.Text.Json UTF-16 (Reflection) | 208.29 μs | 2.04x slower | 1.71x slower | 281.39 KB |
+| Toon.DotNet 4.1.1 | 1,622.39 μs | 15.90x slower | 13.31x slower | 2,364.26 KB |
+| Toon.Format 1.0.0 (Official) | 1,861.59 μs | 18.25x slower | 15.28x slower | 3,655.95 KB |
 
-### Deserialize Speed & Memory (1,000 Employees, 7 cols, UTF-16 `string`)
+### Deserialize Speed & Memory — 1,000 Employees (7 cols, All TOON Libs + STJ + Rust)
 
-| Method | Mean | vs STJ (Refl) | Allocated |
-|--------|-----:|--------------:|----------:|
-| **AXON Deserialize (SourceGen)** | **113.3 μs** | **2.24x faster** | **236.04 KB** |
-| **AXON DeserializeFast (Refl, strict)** | **114.4 μs** | **2.22x faster** | **236.03 KB** |
-| **AXON Deserialize (SG, strict)** | **116.0 μs** | **2.19x faster** | **236.04 KB** |
-| **AXON Deserialize (Reflection)** | **123.4 μs** | **2.06x faster** | **236.03 KB** |
-| **AXON Deserialize (SG, dedup)** | **133.2 μs** | **1.90x faster** | **201.23 KB** |
-| AXON Parse (untyped) | 151.3 μs | 1.68x faster | 345.69 KB |
-| System.Text.Json (Reflection) | 253.5 μs | baseline | 243.55 KB |
-| System.Text.Json (SourceGen) | 256.8 μs | 1.01x slower | 243.55 KB |
-| ToonNet.Core 4.0.2 (Reflection) | 350.4 μs | 1.38x slower | 238.45 KB |
-| ToonNet.Core 4.0.2 (SourceGen) | 369.3 μs | 1.46x slower | 238.48 KB |
-| Toon.Format 1.0.0 (Official) | 1,208.8 μs | 4.77x slower | 2,288.32 KB |
-| Toon.DotNet 4.1.1 | 4,072.7 μs | 16.07x slower | 5,596.85 KB |
+| Library / Format | Mean | vs STJ UTF-8 | vs Fastest TOON | Allocated |
+|------------------|-----:|-------------:|----------------:|----------:|
+| *Rust AXON Binary v3 (zero-copy `&str`)* | *13.56 μs* | *17.66x faster* | *26.74x faster* | *struct vec* |
+| **AXON Binary v3 `Utf8String` (zero-copy)** | **18.46 μs** | **12.97x faster** | **19.64x faster** | **101.62 KB** |
+| *Rust AXON v1 (zero-copy `&str`)* | *25.89 μs* | *9.25x faster* | *14.00x faster* | *struct vec* |
+| **AXON UTF-8 `Utf8String` (SG, zero-copy)** | **28.94 μs** | **8.27x faster** | **12.53x faster** | **101.62 KB** |
+| **AXON Binary v3 `string`** | **61.67 μs** | **3.88x faster** | **5.88x faster** | **234.88 KB** |
+| **AXON UTF-16 `string` (SourceGen)** | **85.49 μs** | **2.80x faster** | **4.24x faster** | **236.04 KB** |
+| **AXON UTF-16 `string` (SG, strict)** | **89.33 μs** | **2.68x faster** | **4.06x faster** | **236.04 KB** |
+| **AXON UTF-8 `string` (SourceGen)** | **90.73 μs** | **2.64x faster** | **4.00x faster** | **236.05 KB** |
+| **AXON UTF-16 `string` (Reflection)** | **100.84 μs** | **2.37x faster** | **3.60x faster** | **236.03 KB** |
+| **AXON Zstd: UTF-8 + Zstd (`string`)** | **105.22 μs** | **2.28x faster** | **3.45x faster** | **234.74 KB** |
+| **AXON UTF-8 `string` (SG, dedup)** | **108.81 μs** | **2.20x faster** | **3.33x faster** | **201.24 KB** |
+| AXON Parse (untyped) | 116.45 μs | 2.06x faster | 3.11x faster | 345.69 KB |
+| System.Text.Json UTF-8 (SourceGen) | 239.45 μs | baseline | 1.51x faster | 243.55 KB |
+| System.Text.Json UTF-16 (SourceGen) | 249.96 μs | 1.04x slower | 1.45x faster | 243.55 KB |
+| System.Text.Json UTF-16 (Reflection) | 250.84 μs | 1.05x slower | 1.45x faster | 243.55 KB |
+| ToonNet.Core 4.0.2 (SourceGen) | 362.54 μs | 1.51x slower | baseline (TOON) | 238.48 KB |
+| ToonNet.Core 4.0.2 (Reflection) | 385.44 μs | 1.61x slower | 1.06x slower | 238.45 KB |
+| Toon.Format 1.0.0 (Official) | 1,138.94 μs | 4.76x slower | 3.14x slower | 2,288.32 KB |
+| Toon.DotNet 4.1.1 | 3,846.93 μs | 16.07x slower | 10.61x slower | 5,600.23 KB |
 
-### Wide Payload (500 GitHubRepos, 22 cols, 3 DateTimes)
+### Wide Payload — 500 GitHubRepos (22 cols, 3 DateTimes, All TOON Libs + STJ + Rust)
 
-| Operation & Method | Mean | vs STJ (SG) | Allocated |
-|--------------------|-----:|------------:|----------:|
-| **SER: AXON (SourceGen)** | **80.07 μs** | **2.73x faster** | **347.31 KB** |
-| **SER: AXON (Reflection)** | **96.21 μs** | **2.27x faster** | **347.38 KB** |
-| SER: System.Text.Json (SG) | 218.47 μs | baseline | 605.48 KB |
-| SER: ToonNet.Core 4.0.2 (SG) | 261.91 μs | 1.20x slower | 377.24 KB |
-| SER: Cysharp ToonEncoder (SG) | 314.42 μs | 1.44x slower | 394.36 KB |
-| **DESER: AXON (SourceGen)** | **134.59 μs** | **2.92x faster than STJ DESER** | **427.84 KB** |
-| **DESER: AXON (SG, strict)** | **141.74 μs** | **2.77x faster than STJ DESER** | **427.84 KB** |
-| **DESER: AXON (Reflection)** | **149.40 μs** | **2.63x faster than STJ DESER** | **427.84 KB** |
-| **DESER: AXON (SG, dedup)** | **180.36 μs** | **2.18x faster than STJ DESER** | **345.80 KB** |
-| DESER: System.Text.Json (SG) | 393.10 μs | 1.00x (DESER baseline) | 427.50 KB |
-| DESER: ToonNet.Core 4.0.2 (SG) | 529.54 μs | 1.35x slower than STJ DESER | 429.31 KB |
-| DESER: Toon.Format (Official) | 2,034.50 μs | 5.18x slower than STJ DESER | 4,943.65 KB |
-
-### Native UTF-8, Columnar Binary v3 & Zstandard (1,000 Employees, 7 cols)
-
-| Operation & Method | Mean | vs STJ UTF-8 (SG) | Allocated |
-|--------------------|-----:|------------------:|----------:|
-| **SER Binary v3: AXON Columnar** | **38.13 μs** | **2.66x faster** | **62.29 KB** |
-| **SER UTF-8: AXON (SourceGen)** | **51.82 μs** | **1.96x faster** | **62.38 KB** |
-| SER UTF-8: System.Text.Json (SG) | 101.44 μs | baseline | 140.56 KB |
-| SER Zstd: AXON UTF-8 + Zstd | 181.86 μs | 1.79x slower | **15.62 KB** |
-| SER UTF-8: AXON v2 CompactLlm | 389.47 μs | 3.84x slower | 607.98 KB |
-| **DESER Binary v3: AXON Columnar** | **60.43 μs** | **4.03x faster than STJ DESER** | **235.19 KB** |
-| **DESER UTF-8: AXON (SourceGen)** | **133.53 μs** | **1.82x faster than STJ DESER** | **236.04 KB** |
-| **DESER UTF-8: AXON (SG, dedup)** | **149.89 μs** | **1.62x faster than STJ DESER** | **201.23 KB** |
-| **DESER Zstd: AXON UTF-8 + Zstd** | **172.15 μs** | **1.41x faster than uncompressed STJ** | **236.04 KB** |
-| DESER UTF-8: System.Text.Json (SG) | 243.38 μs | 1.00x (DESER baseline) | 243.55 KB |
-| DESER UTF-8: AXON v2 CompactLlm | 256.14 μs | 1.05x slower than STJ DESER | 478.98 KB |
+| Operation & Method | Mean | vs STJ UTF-8 (SG) | vs Fastest TOON | Allocated |
+|--------------------|-----:|------------------:|----------------:|----------:|
+| *SER: Rust AXON Binary v3 (`&str`)* | *28.22 μs* | *5.49x faster* | *8.66x faster* | *137.3 KB* |
+| *SER: Rust AXON v1 (`&str`, reuse buf)* | *36.18 μs* | *4.28x faster* | *6.75x faster* | *0 B* |
+| **SER: AXON Binary v3 `Utf8String`** | **46.21 μs** | **3.35x faster** | **5.29x faster** | **134.41 KB** |
+| **SER: AXON UTF-8 `Utf8String` (SG, reuse buf)** | **50.06 μs** | **3.09x faster** | **4.88x faster** | **0 B** |
+| **SER: AXON UTF-8 `Utf8String` (SG, alloc)** | **64.52 μs** | **2.40x faster** | **3.79x faster** | **173.70 KB** |
+| **SER: AXON UTF-16 `string` (SourceGen)** | **82.27 μs** | **1.88x faster** | **2.97x faster** | **347.24 KB** |
+| **SER: AXON UTF-8 `string` (SG, alloc)** | **89.45 μs** | **1.73x faster** | **2.73x faster** | **173.74 KB** |
+| **SER: AXON UTF-16 `string` (Reflection)** | **95.82 μs** | **1.62x faster** | **2.55x faster** | **347.27 KB** |
+| **SER: AXON Binary v3 `string`** | **101.76 μs** | **1.52x faster** | **2.40x faster** | **134.46 KB** |
+| SER: System.Text.Json UTF-8 (SG) | 154.91 μs | baseline | 1.58x faster | 302.73 KB |
+| SER: System.Text.Json UTF-16 (SG) | 212.21 μs | 1.37x slower | 1.15x faster | 605.54 KB |
+| SER: ToonNet.Core 4.0.2 (SG) | 244.30 μs | 1.58x slower | baseline (TOON) | 377.15 KB |
+| SER: Cysharp ToonEncoder 2.0.0 (SG) | 286.66 μs | 1.85x slower | 1.17x slower | 394.13 KB |
+| SER: ToonNet.Core 4.0.2 (Refl) | 302.82 μs | 1.95x slower | 1.24x slower | 377.21 KB |
+| SER: Toon.DotNet 4.1.1 | 3,326.70 μs | 21.48x slower | 13.62x slower | 5,629.60 KB |
+| SER: Toon.Format 1.0.0 (Official) | 3,895.71 μs | 25.15x slower | 15.95x slower | 6,715.64 KB |
+| *DESER: Rust AXON Binary v3 (zero-copy `&str`)* | *26.65 μs* | *13.65x faster* | *19.90x faster* | *struct vec* |
+| **DESER: AXON Binary v3 `Utf8String` (zero-copy)** | **43.65 μs** | **8.33x faster** | **12.15x faster** | **113.34 KB** |
+| *DESER: Rust AXON v1 (zero-copy `&str`)* | *44.65 μs* | *8.14x faster* | *11.88x faster* | *struct vec* |
+| **DESER: AXON UTF-8 `Utf8String` (SG, zero-copy)** | **58.20 μs** | **6.25x faster** | **9.11x faster** | **113.34 KB** |
+| **DESER: AXON Binary v3 `string`** | **129.10 μs** | **2.82x faster** | **4.11x faster** | **423.18 KB** |
+| **DESER: AXON UTF-16 `string` (SourceGen)** | **135.42 μs** | **2.69x faster** | **3.92x faster** | **427.84 KB** |
+| **DESER: AXON UTF-16 `string` (Reflection)** | **143.23 μs** | **2.54x faster** | **3.70x faster** | **427.84 KB** |
+| **DESER: AXON UTF-8 `string` (SourceGen)** | **189.25 μs** | **1.92x faster** | **2.80x faster** | **427.84 KB** |
+| DESER: System.Text.Json UTF-8 (SG) | 363.67 μs | baseline | 1.46x faster | 427.50 KB |
+| DESER: System.Text.Json UTF-16 (SG) | 375.45 μs | 1.03x slower | 1.41x faster | 427.50 KB |
+| DESER: ToonNet.Core 4.0.2 (SG) | 530.30 μs | 1.46x slower | baseline (TOON) | 429.31 KB |
+| DESER: ToonNet.Core 4.0.2 (Refl) | 549.19 μs | 1.51x slower | 1.04x slower | 429.28 KB |
+| DESER: Toon.Format 1.0.0 (Official) | 1,839.77 μs | 5.06x slower | 3.47x slower | 4,943.59 KB |
+| DESER: Toon.DotNet 4.1.1 | 5,957.68 μs | 16.38x slower | 11.23x slower | 11,737.58 KB |
 
 ### Wire Size Comparison (Raw UTF-8, Columnar Binary v3, GZip & Zstandard)
 
@@ -142,6 +162,35 @@ List<Employee> fromSeq = AxonSerializer.Deserialize(sequence, Employee.AxonTypeI
 ```
 
 Generated codecs are auto-registered via `[ModuleInitializer]` into `AxonTypeInfoRegistry<T>.Default`, so even `AxonSerializer.Serialize(employees)` and `AxonSerializer.Deserialize<Employee>(axon)` automatically pick up the source-generated codec.
+
+### Native UTF-8 Zero-Copy Strings (`Axon.Utf8String`)
+
+For wire-speed UTF-8 and Binary v3 pipelines (close to Rust throughput with `0 B` allocation on buffer reuse), use `Utf8String` on your `[AxonSerializable]` models:
+
+```csharp
+[AxonSerializable]
+public partial record EmployeeUtf8(
+    int Id,
+    Utf8String Name,
+    Utf8String Email,
+    Utf8String Department,
+    decimal Salary,
+    bool Active,
+    DateTime HireDate);
+
+// Reusable buffer: 0 B allocation (~20.6 us for 1,000 rows)
+using var buffer = new AxonUtf8Buffer(128 * 1024);
+buffer.Reset();
+AxonSerializer.SerializeTo(employees, buffer, EmployeeUtf8.AxonTypeInfo);
+
+// Zero-copy deserialization directly from ReadOnlyMemory<byte> or byte[]
+// Each unescaped Utf8String slices the input buffer; call .ToOwned() to detach from a pooled buffer.
+List<EmployeeUtf8> decoded = AxonSerializer.Deserialize(utf8Bytes, EmployeeUtf8.AxonTypeInfo);
+
+// 100% wire-compatible with string models in both UTF-8 text and Columnar Binary v3
+byte[] bin = AxonBinarySerializer.SerializeBinary(employees);
+List<EmployeeUtf8> fromBin = AxonBinarySerializer.DeserializeBinary<EmployeeUtf8>(bin);
+```
 
 ### AXON v2.0 `CompactLlm` Mode & Options
 
@@ -213,7 +262,7 @@ List<User> restored = AxonSerializer.Deserialize<User>(relational, strict: true)
 | `D` | `decimal` |
 | `B` | `bool` (`1` / `0`) |
 | `T` | `DateTime`, `DateTimeOffset`, `DateOnly`, `TimeOnly`, `TimeSpan` |
-| `S` | `string`, `char`, `Guid`, `Uri`, `byte[]` (Base64) |
+| `S` | `string`, `Utf8String`, `char`, `Guid`, `Uri`, `byte[]` (Base64) |
 | `?` | Any `Nullable<T>` or nullable reference type (`_` represents `null`) |
 
 ## Escaping & Format Rules
@@ -226,7 +275,7 @@ List<User> restored = AxonSerializer.Deserialize<User>(relational, strict: true)
 ## Run Tests & Benchmarks
 
 ```bash
-# Dual-TFM unit tests (129 tests on net11.0, 127 tests on net10.0)
+# Dual-TFM unit tests (210 tests on net11.0, 208 tests on net10.0; Axon.Native.Tests: 9/9)
 dotnet test csharp/test/unit/Axon.Tests/Axon.Tests.csproj -c Release
 
 # Round-trip verification, real BPE token report & wire size comparison

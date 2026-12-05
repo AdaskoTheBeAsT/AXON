@@ -71,3 +71,7 @@ yarn.lock
 coverage.xml
 coverage-report/
 coverage-intermediate/
+/plan2026-12-03.md
+/plan2026-12-04-pure-csharp-simd.md
+/plan2026-12-04.md
+/READMEv2.md

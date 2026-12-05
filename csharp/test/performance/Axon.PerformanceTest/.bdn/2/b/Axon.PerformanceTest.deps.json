@@ -1,0 +1,1079 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v11.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v11.0": {
+      "Axon.PerformanceTest/1.0.0": {
+        "dependencies": {
+          "AutoFixture": "4.18.1",
+          "AutoFixture.AutoMoq": "4.18.1",
+          "AutoFixture.SeedExtensions": "4.18.1",
+          "AutoFixture.Xunit2": "4.18.1",
+          "AwesomeAssertions": "9.6.0",
+          "Axon": "2.0.0",
+          "Axon.Native": "2.0.0",
+          "BenchmarkDotNet": "0.16.0-preview.2",
+          "Microsoft.ML.Tokenizers": "3.0.0",
+          "Microsoft.ML.Tokenizers.Data.Cl100kBase": "3.0.0",
+          "Microsoft.ML.Tokenizers.Data.O200kBase": "3.0.0",
+          "Microsoft.NET.Test.Sdk": "18.12.0",
+          "Moq": "4.21.0",
+          "SemanticComparison": "4.1.0",
+          "Toon.DotNet": "4.1.1",
+          "Toon.Format": "1.0.0",
+          "ToonEncoder": "2.0.0",
+          "ToonNet.Core": "4.0.2",
+          "xunit": "2.9.3",
+          "xunit.categories": "3.0.1"
+        },
+        "runtime": {
+          "Axon.PerformanceTest.dll": {}
+        }
+      },
+      "AdaskoTheBeAsT.Interop.Unmanaged/5.1.0": {
+        "runtime": {
+          "lib/net11.0/AdaskoTheBeAsT.Interop.Unmanaged.dll": {
+            "assemblyVersion": "5.1.0.0",
+            "fileVersion": "5.1.0.0",
+            "localPath": "AdaskoTheBeAsT.Interop.Unmanaged.dll"
+          }
+        }
+      },
+      "AutoFixture/4.18.1": {
+        "dependencies": {
+          "Fare": "2.1.1"
+        },
+        "runtime": {
+          "lib/netstandard2.0/AutoFixture.dll": {
+            "assemblyVersion": "4.18.0.0",
+            "fileVersion": "4.18.1.694",
+            "localPath": "AutoFixture.dll"
+          }
+        }
+      },
+      "AutoFixture.AutoMoq/4.18.1": {
+        "dependencies": {
+          "AutoFixture": "4.18.1",
+          "Moq": "4.21.0"
+        },
+        "runtime": {
+          "lib/netstandard2.0/AutoFixture.AutoMoq.dll": {
+            "assemblyVersion": "4.18.0.0",
+            "fileVersion": "4.18.1.694",
+            "localPath": "AutoFixture.AutoMoq.dll"
+          }
+        }
+      },
+      "AutoFixture.SeedExtensions/4.18.1": {
+        "dependencies": {
+          "AutoFixture": "4.18.1"
+        },
+        "runtime": {
+          "lib/netstandard2.0/AutoFixture.SeedExtensions.dll": {
+            "assemblyVersion": "4.18.0.0",
+            "fileVersion": "4.18.1.694",
+            "localPath": "AutoFixture.SeedExtensions.dll"
+          }
+        }
+      },
+      "AutoFixture.Xunit2/4.18.1": {
+        "dependencies": {
+          "AutoFixture": "4.18.1",
+          "xunit.extensibility.core": "2.9.3"
+        },
+        "runtime": {
+          "lib/netstandard2.0/AutoFixture.Xunit2.dll": {
+            "assemblyVersion": "4.18.0.0",
+            "fileVersion": "4.18.1.694",
+            "localPath": "AutoFixture.Xunit2.dll"
+          }
+        }
+      },
+      "AwesomeAssertions/9.6.0": {
+        "runtime": {
+          "lib/net8.0/AwesomeAssertions.dll": {
+            "assemblyVersion": "9.6.0.0",
+            "fileVersion": "9.6.0.0",
+            "localPath": "AwesomeAssertions.dll"
+          }
+        }
+      },
+      "Azure.Core/1.53.0": {
+        "dependencies": {
+          "Microsoft.Bcl.AsyncInterfaces": "10.0.11",
+          "Microsoft.Identity.Client": "4.83.1",
+          "Microsoft.Identity.Client.Extensions.Msal": "4.83.1",
+          "System.ClientModel": "1.10.0",
+          "System.Memory.Data": "10.0.3"
+        },
+        "runtime": {
+          "lib/net10.0/Azure.Core.dll": {
+            "assemblyVersion": "1.53.0.0",
+            "fileVersion": "1.5300.26.21006",
+            "localPath": "Azure.Core.dll"
+          }
+        }
+      },
+      "Azure.Identity/1.21.0": {
+        "dependencies": {
+          "Azure.Core": "1.53.0"
+        },
+        "runtime": {
+          "lib/net10.0/Azure.Identity.dll": {
+            "assemblyVersion": "1.21.0.0",
+            "fileVersion": "1.2100.26.21009",
+            "localPath": "Azure.Identity.dll"
+          }
+        }
+      },
+      "BenchmarkDotNet/0.16.0-preview.2": {
+        "dependencies": {
+          "BenchmarkDotNet.Annotations": "0.16.0-preview.2",
+          "CommandLineParser": "2.9.1",
+          "Gee.External.Capstone": "2.3.0",
+          "Iced": "1.21.0",
+          "Microsoft.Bcl.AsyncInterfaces": "10.0.11",
+          "Microsoft.CodeAnalysis.CSharp": "5.6.0",
+          "Microsoft.Diagnostics.Runtime": "4.1.745802",
+          "Microsoft.Diagnostics.Tracing.TraceEvent": "3.2.5",
+          "Perfolizer": "0.7.5",
+          "deniszykov.WebSocketListener": "4.2.19"
+        },
+        "runtime": {
+          "lib/net10.0/BenchmarkDotNet.dll": {
+            "assemblyVersion": "0.16.0.0",
+            "fileVersion": "0.16.0.0",
+            "localPath": "BenchmarkDotNet.dll"
+          }
+        }
+      },
+      "BenchmarkDotNet.Annotations/0.16.0-preview.2": {
+        "runtime": {
+          "lib/netstandard2.0/BenchmarkDotNet.Annotations.dll": {
+            "assemblyVersion": "0.16.0.0",
+            "fileVersion": "0.16.0.0",
+            "localPath": "BenchmarkDotNet.Annotations.dll"
+          }
+        }
+      },
+      "Castle.Core/5.2.1": {
+        "dependencies": {
+          "System.Diagnostics.EventLog": "6.0.0"
+        },
+        "runtime": {
+          "lib/net6.0/Castle.Core.dll": {
+            "assemblyVersion": "5.0.0.0",
+            "fileVersion": "5.2.1.0",
+            "localPath": "Castle.Core.dll"
+          }
+        }
+      },
+      "CommandLineParser/2.9.1": {
+        "runtime": {
+          "lib/netstandard2.0/CommandLine.dll": {
+            "assemblyVersion": "2.9.1.0",
+            "fileVersion": "2.9.1.0",
+            "localPath": "CommandLine.dll"
+          }
+        }
+      },
+      "deniszykov.WebSocketListener/4.2.19": {
+        "runtime": {
+          "lib/netstandard2.0/deniszykov.WebSocketListener.dll": {
+            "assemblyVersion": "4.2.19.0",
+            "fileVersion": "4.2.19.0",
+            "localPath": "deniszykov.WebSocketListener.dll"
+          }
+        }
+      },
+      "Fare/2.1.1": {
+        "runtime": {
+          "lib/netstandard1.1/Fare.dll": {
+            "assemblyVersion": "2.1.0.0",
+            "fileVersion": "2.1.1.0",
+            "localPath": "Fare.dll"
+          }
+        }
+      },
+      "Gee.External.Capstone/2.3.0": {
+        "runtime": {
+          "lib/net7.0/Gee.External.Capstone.dll": {
+            "assemblyVersion": "2.3.0.0",
+            "fileVersion": "2.3.0.0",
+            "localPath": "Gee.External.Capstone.dll"
+          }
+        },
+        "runtimeTargets": {
+          "runtimes/win-x64/native/capstone.dll": {
+            "rid": "win-x64",
+            "assetType": "native",
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/win-x64/native/capstone.dll"
+          }
+        }
+      },
+      "Iced/1.21.0": {
+        "runtime": {
+          "lib/netstandard2.1/Iced.dll": {
+            "assemblyVersion": "1.21.0.0",
+            "fileVersion": "1.21.0.0",
+            "localPath": "Iced.dll"
+          }
+        }
+      },
+      "Microsoft.Bcl.AsyncInterfaces/10.0.11": {
+        "runtime": {
+          "lib/netstandard2.1/Microsoft.Bcl.AsyncInterfaces.dll": {
+            "assemblyVersion": "10.0.0.11",
+            "fileVersion": "10.0.1126.37416",
+            "localPath": "Microsoft.Bcl.AsyncInterfaces.dll"
+          }
+        }
+      },
+      "Microsoft.CodeAnalysis.Common/5.6.0": {
+        "runtime": {
+          "lib/net10.0/Microsoft.CodeAnalysis.dll": {
+            "assemblyVersion": "5.6.0.0",
+            "fileVersion": "5.600.26.26310",
+            "localPath": "Microsoft.CodeAnalysis.dll"
+          }
+        }
+      },
+      "Microsoft.CodeAnalysis.CSharp/5.6.0": {
+        "dependencies": {
+          "Microsoft.CodeAnalysis.Common": "5.6.0"
+        },
+        "runtime": {
+          "lib/net10.0/Microsoft.CodeAnalysis.CSharp.dll": {
+            "assemblyVersion": "5.6.0.0",
+            "fileVersion": "5.600.26.26310",
+            "localPath": "Microsoft.CodeAnalysis.CSharp.dll"
+          }
+        }
+      },
+      "Microsoft.CodeCoverage/18.12.0": {
+        "runtime": {
+          "lib/net8.0/Microsoft.VisualStudio.CodeCoverage.Shim.dll": {
+            "assemblyVersion": "15.0.0.0",
+            "fileVersion": "18.1200.26.47103",
+            "localPath": "Microsoft.VisualStudio.CodeCoverage.Shim.dll"
+          }
+        }
+      },
+      "Microsoft.Diagnostics.NETCore.Client/0.2.661903": {
+        "runtime": {
+          "lib/net8.0/Microsoft.Diagnostics.NETCore.Client.dll": {
+            "assemblyVersion": "0.2.13.11903",
+            "fileVersion": "0.2.13.11903",
+            "localPath": "Microsoft.Diagnostics.NETCore.Client.dll"
+          }
+        }
+      },
+      "Microsoft.Diagnostics.Runtime/4.1.745802": {
+        "dependencies": {
+          "Azure.Identity": "1.21.0",
+          "Microsoft.Diagnostics.NETCore.Client": "0.2.661903"
+        },
+        "runtime": {
+          "lib/net10.0/Microsoft.Diagnostics.Runtime.dll": {
+            "assemblyVersion": "4.1.14.45802",
+            "fileVersion": "4.1.14.45802",
+            "localPath": "Microsoft.Diagnostics.Runtime.dll"
+          }
+        }
+      },
+      "Microsoft.Diagnostics.Tracing.TraceEvent/3.2.5": {
+        "dependencies": {
+          "Microsoft.Diagnostics.NETCore.Client": "0.2.661903"
+        },
+        "runtime": {
+          "lib/netstandard2.0/Dia2Lib.dll": {
+            "assemblyVersion": "2.0.0.0",
+            "fileVersion": "2.0.0.0",
+            "localPath": "Dia2Lib.dll"
+          },
+          "lib/netstandard2.0/Microsoft.Diagnostics.FastSerialization.dll": {
+            "assemblyVersion": "3.2.5.0",
+            "fileVersion": "3.2.5.0",
+            "localPath": "Microsoft.Diagnostics.FastSerialization.dll"
+          },
+          "lib/netstandard2.0/Microsoft.Diagnostics.Tracing.TraceEvent.dll": {
+            "assemblyVersion": "3.2.5.0",
+            "fileVersion": "3.2.5.0",
+            "localPath": "Microsoft.Diagnostics.Tracing.TraceEvent.dll"
+          },
+          "lib/netstandard2.0/TraceReloggerLib.dll": {
+            "assemblyVersion": "0.0.0.0",
+            "fileVersion": "0.0.0.0",
+            "localPath": "TraceReloggerLib.dll"
+          }
+        }
+      },
+      "Microsoft.Identity.Client/4.83.1": {
+        "dependencies": {
+          "Microsoft.IdentityModel.Abstractions": "8.14.0"
+        },
+        "runtime": {
+          "lib/net8.0/Microsoft.Identity.Client.dll": {
+            "assemblyVersion": "4.83.1.0",
+            "fileVersion": "4.83.1.0",
+            "localPath": "Microsoft.Identity.Client.dll"
+          }
+        }
+      },
+      "Microsoft.Identity.Client.Extensions.Msal/4.83.1": {
+        "dependencies": {
+          "Microsoft.Identity.Client": "4.83.1",
+          "System.Security.Cryptography.ProtectedData": "4.5.0"
+        },
+        "runtime": {
+          "lib/net8.0/Microsoft.Identity.Client.Extensions.Msal.dll": {
+            "assemblyVersion": "4.83.1.0",
+            "fileVersion": "4.83.1.0",
+            "localPath": "Microsoft.Identity.Client.Extensions.Msal.dll"
+          }
+        }
+      },
+      "Microsoft.IdentityModel.Abstractions/8.14.0": {
+        "runtime": {
+          "lib/net9.0/Microsoft.IdentityModel.Abstractions.dll": {
+            "assemblyVersion": "8.14.0.0",
+            "fileVersion": "8.14.0.60815",
+            "localPath": "Microsoft.IdentityModel.Abstractions.dll"
+          }
+        }
+      },
+      "Microsoft.ML.Tokenizers/3.0.0": {
+        "runtime": {
+          "lib/net8.0/Microsoft.ML.Tokenizers.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "3.0.26.55901",
+            "localPath": "Microsoft.ML.Tokenizers.dll"
+          }
+        }
+      },
+      "Microsoft.ML.Tokenizers.Data.Cl100kBase/3.0.0": {
+        "dependencies": {
+          "Microsoft.ML.Tokenizers": "3.0.0"
+        },
+        "runtime": {
+          "lib/net8.0/Microsoft.ML.Tokenizers.Data.Cl100kBase.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "3.0.26.55901",
+            "localPath": "Microsoft.ML.Tokenizers.Data.Cl100kBase.dll"
+          }
+        }
+      },
+      "Microsoft.ML.Tokenizers.Data.O200kBase/3.0.0": {
+        "dependencies": {
+          "Microsoft.ML.Tokenizers": "3.0.0"
+        },
+        "runtime": {
+          "lib/net8.0/Microsoft.ML.Tokenizers.Data.O200kBase.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "3.0.26.55901",
+            "localPath": "Microsoft.ML.Tokenizers.Data.O200kBase.dll"
+          }
+        }
+      },
+      "Microsoft.NET.Test.Sdk/18.12.0": {
+        "dependencies": {
+          "Microsoft.CodeCoverage": "18.12.0",
+          "Microsoft.TestPlatform.TestHost": "18.12.0"
+        }
+      },
+      "Microsoft.TestPlatform.ObjectModel/18.12.0": {
+        "runtime": {
+          "lib/net8.0/Microsoft.TestPlatform.CoreUtilities.dll": {
+            "assemblyVersion": "15.0.0.0",
+            "fileVersion": "18.1200.26.56015",
+            "localPath": "Microsoft.TestPlatform.CoreUtilities.dll"
+          },
+          "lib/net8.0/Microsoft.TestPlatform.PlatformAbstractions.dll": {
+            "assemblyVersion": "15.0.0.0",
+            "fileVersion": "18.1200.26.56015",
+            "localPath": "Microsoft.TestPlatform.PlatformAbstractions.dll"
+          },
+          "lib/net8.0/Microsoft.VisualStudio.TestPlatform.ObjectModel.dll": {
+            "assemblyVersion": "15.0.0.0",
+            "fileVersion": "18.1200.26.56015",
+            "localPath": "Microsoft.VisualStudio.TestPlatform.ObjectModel.dll"
+          }
+        }
+      },
+      "Microsoft.TestPlatform.TestHost/18.12.0": {
+        "dependencies": {
+          "Microsoft.TestPlatform.ObjectModel": "18.12.0"
+        },
+        "runtime": {
+          "lib/net8.0/Microsoft.TestPlatform.CommunicationUtilities.dll": {
+            "assemblyVersion": "15.0.0.0",
+            "fileVersion": "18.1200.26.56015",
+            "localPath": "Microsoft.TestPlatform.CommunicationUtilities.dll"
+          },
+          "lib/net8.0/Microsoft.TestPlatform.CrossPlatEngine.dll": {
+            "assemblyVersion": "15.0.0.0",
+            "fileVersion": "18.1200.26.56015",
+            "localPath": "Microsoft.TestPlatform.CrossPlatEngine.dll"
+          },
+          "lib/net8.0/Microsoft.TestPlatform.Utilities.dll": {
+            "assemblyVersion": "15.0.0.0",
+            "fileVersion": "18.1200.26.56015",
+            "localPath": "Microsoft.TestPlatform.Utilities.dll"
+          },
+          "lib/net8.0/Microsoft.VisualStudio.TestPlatform.Common.dll": {
+            "assemblyVersion": "15.0.0.0",
+            "fileVersion": "18.1200.26.56015",
+            "localPath": "Microsoft.VisualStudio.TestPlatform.Common.dll"
+          },
+          "lib/net8.0/testhost.dll": {
+            "assemblyVersion": "15.0.0.0",
+            "fileVersion": "18.1200.26.56015",
+            "localPath": "testhost.dll"
+          }
+        }
+      },
+      "Moq/4.21.0": {
+        "dependencies": {
+          "Castle.Core": "5.2.1"
+        },
+        "runtime": {
+          "lib/net6.0/Moq.dll": {
+            "assemblyVersion": "4.21.0.0",
+            "fileVersion": "4.21.0.0",
+            "localPath": "Moq.dll"
+          }
+        }
+      },
+      "Perfolizer/0.7.5": {
+        "dependencies": {
+          "Pragmastat": "14.0.1"
+        },
+        "runtime": {
+          "lib/net6.0/Perfolizer.dll": {
+            "assemblyVersion": "0.7.5.0",
+            "fileVersion": "0.7.5.0",
+            "localPath": "Perfolizer.dll"
+          }
+        }
+      },
+      "Pragmastat/14.0.1": {
+        "runtime": {
+          "lib/net10.0/Pragmastat.dll": {
+            "assemblyVersion": "14.0.1.0",
+            "fileVersion": "14.0.1.0",
+            "localPath": "Pragmastat.dll"
+          }
+        }
+      },
+      "SemanticComparison/4.1.0": {
+        "runtime": {
+          "lib/netstandard2.0/SemanticComparison.dll": {
+            "assemblyVersion": "4.1.0.0",
+            "fileVersion": "4.1.0.29",
+            "localPath": "SemanticComparison.dll"
+          }
+        }
+      },
+      "SerializerFoundation/0.2.1": {
+        "runtime": {
+          "lib/net10.0/SerializerFoundation.dll": {
+            "assemblyVersion": "0.2.1.0",
+            "fileVersion": "0.2.1.0",
+            "localPath": "SerializerFoundation.dll"
+          }
+        }
+      },
+      "System.ClientModel/1.10.0": {
+        "dependencies": {
+          "System.Memory.Data": "10.0.3"
+        },
+        "runtime": {
+          "lib/net10.0/System.ClientModel.dll": {
+            "assemblyVersion": "1.10.0.0",
+            "fileVersion": "1.1000.26.16607",
+            "localPath": "System.ClientModel.dll"
+          }
+        }
+      },
+      "System.Diagnostics.EventLog/6.0.0": {
+        "runtime": {
+          "lib/net6.0/System.Diagnostics.EventLog.dll": {
+            "assemblyVersion": "6.0.0.0",
+            "fileVersion": "6.0.21.52210",
+            "localPath": "System.Diagnostics.EventLog.dll"
+          }
+        },
+        "runtimeTargets": {
+          "runtimes/win/lib/net6.0/System.Diagnostics.EventLog.Messages.dll": {
+            "rid": "win",
+            "assetType": "runtime",
+            "assemblyVersion": "6.0.0.0",
+            "fileVersion": "0.0.0.0",
+            "localPath": "runtimes/win/lib/net6.0/System.Diagnostics.EventLog.Messages.dll"
+          },
+          "runtimes/win/lib/net6.0/System.Diagnostics.EventLog.dll": {
+            "rid": "win",
+            "assetType": "runtime",
+            "assemblyVersion": "6.0.0.0",
+            "fileVersion": "6.0.21.52210",
+            "localPath": "runtimes/win/lib/net6.0/System.Diagnostics.EventLog.dll"
+          }
+        }
+      },
+      "System.IO.Hashing/10.0.1": {
+        "runtime": {
+          "lib/net10.0/System.IO.Hashing.dll": {
+            "assemblyVersion": "10.0.0.1",
+            "fileVersion": "10.0.125.57005",
+            "localPath": "System.IO.Hashing.dll"
+          }
+        }
+      },
+      "System.Memory.Data/10.0.3": {
+        "runtime": {
+          "lib/net10.0/System.Memory.Data.dll": {
+            "assemblyVersion": "10.0.0.3",
+            "fileVersion": "10.0.326.7603",
+            "localPath": "System.Memory.Data.dll"
+          }
+        }
+      },
+      "System.Security.Cryptography.ProtectedData/4.5.0": {
+        "runtime": {
+          "lib/netstandard2.0/System.Security.Cryptography.ProtectedData.dll": {
+            "assemblyVersion": "4.0.3.0",
+            "fileVersion": "4.6.26515.6",
+            "localPath": "System.Security.Cryptography.ProtectedData.dll"
+          }
+        },
+        "runtimeTargets": {
+          "runtimes/win/lib/netstandard2.0/System.Security.Cryptography.ProtectedData.dll": {
+            "rid": "win",
+            "assetType": "runtime",
+            "assemblyVersion": "4.0.3.0",
+            "fileVersion": "4.6.26515.6",
+            "localPath": "runtimes/win/lib/netstandard2.0/System.Security.Cryptography.ProtectedData.dll"
+          }
+        }
+      },
+      "Toon.DotNet/4.1.1": {
+        "runtime": {
+          "lib/net11.0/Toon.DotNet.dll": {
+            "assemblyVersion": "4.1.1.0",
+            "fileVersion": "4.1.1.0",
+            "localPath": "Toon.DotNet.dll"
+          }
+        }
+      },
+      "Toon.Format/1.0.0": {
+        "runtime": {
+          "lib/net10.0/ToonFormat.dll": {
+            "assemblyVersion": "1.0.0.0",
+            "fileVersion": "1.0.0.0",
+            "localPath": "ToonFormat.dll"
+          }
+        }
+      },
+      "ToonEncoder/2.0.0": {
+        "dependencies": {
+          "SerializerFoundation": "0.2.1",
+          "System.IO.Hashing": "10.0.1"
+        },
+        "runtime": {
+          "lib/net10.0/ToonEncoder.dll": {
+            "assemblyVersion": "2.0.0.0",
+            "fileVersion": "2.0.0.0",
+            "localPath": "ToonEncoder.dll"
+          }
+        }
+      },
+      "ToonNet.Core/4.0.2": {
+        "runtime": {
+          "lib/net10.0/ToonNet.Core.dll": {
+            "assemblyVersion": "4.0.2.0",
+            "fileVersion": "4.0.2.0",
+            "localPath": "ToonNet.Core.dll"
+          }
+        }
+      },
+      "xunit/2.9.3": {
+        "dependencies": {
+          "xunit.assert": "2.9.3",
+          "xunit.core": "2.9.3"
+        }
+      },
+      "xunit.abstractions/2.0.3": {
+        "runtime": {
+          "lib/netstandard2.0/xunit.abstractions.dll": {
+            "assemblyVersion": "2.0.0.0",
+            "fileVersion": "2.0.0.0",
+            "localPath": "xunit.abstractions.dll"
+          }
+        }
+      },
+      "xunit.assert/2.9.3": {
+        "runtime": {
+          "lib/net6.0/xunit.assert.dll": {
+            "assemblyVersion": "2.9.3.0",
+            "fileVersion": "2.9.3.0",
+            "localPath": "xunit.assert.dll"
+          }
+        }
+      },
+      "xunit.categories/3.0.1": {
+        "dependencies": {
+          "xunit.core": "2.9.3"
+        },
+        "runtime": {
+          "lib/netstandard2.0/Xunit.Categories.dll": {
+            "assemblyVersion": "3.0.1.0",
+            "fileVersion": "3.0.1.0",
+            "localPath": "Xunit.Categories.dll"
+          }
+        }
+      },
+      "xunit.core/2.9.3": {
+        "dependencies": {
+          "xunit.extensibility.core": "2.9.3",
+          "xunit.extensibility.execution": "2.9.3"
+        }
+      },
+      "xunit.extensibility.core/2.9.3": {
+        "dependencies": {
+          "xunit.abstractions": "2.0.3"
+        },
+        "runtime": {
+          "lib/netstandard1.1/xunit.core.dll": {
+            "assemblyVersion": "2.9.3.0",
+            "fileVersion": "2.9.3.0",
+            "localPath": "xunit.core.dll"
+          }
+        }
+      },
+      "xunit.extensibility.execution/2.9.3": {
+        "dependencies": {
+          "xunit.extensibility.core": "2.9.3"
+        },
+        "runtime": {
+          "lib/netstandard1.1/xunit.execution.dotnet.dll": {
+            "assemblyVersion": "2.9.3.0",
+            "fileVersion": "2.9.3.0",
+            "localPath": "xunit.execution.dotnet.dll"
+          }
+        }
+      },
+      "Axon/2.0.0": {
+        "runtime": {
+          "Axon.dll": {
+            "assemblyVersion": "2.0.0.0",
+            "fileVersion": "2.0.0.0"
+          }
+        }
+      },
+      "Axon.Native/2.0.0": {
+        "dependencies": {
+          "AdaskoTheBeAsT.Interop.Unmanaged": "5.1.0",
+          "Axon": "2.0.0"
+        },
+        "runtime": {
+          "Axon.Native.dll": {
+            "assemblyVersion": "2.0.0.0",
+            "fileVersion": "2.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "Axon.PerformanceTest/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "AdaskoTheBeAsT.Interop.Unmanaged/5.1.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-/hlIYZ3HKqk1v8EGlEuIj/gpE5Z0oZhmKe1BC/brVF54NUN0idtveP5BrlPvwEdzzyff91dK+uYQ8D4OIo5wPQ==",
+      "path": "adaskothebeast.interop.unmanaged/5.1.0",
+      "hashPath": "adaskothebeast.interop.unmanaged.5.1.0.nupkg.sha512"
+    },
+    "AutoFixture/4.18.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-BmWZDY4fkrYOyd5/CTBOeXbzsNwV8kI4kDi/Ty1Y5F+WDHBVKxzfWlBE4RSicvZ+EOi2XDaN5uwdrHsItLW6Kw==",
+      "path": "autofixture/4.18.1",
+      "hashPath": "autofixture.4.18.1.nupkg.sha512"
+    },
+    "AutoFixture.AutoMoq/4.18.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-5mG4BdhamHBJGDKNdH5p0o1GIqbNCDqq+4Ny4csnYpzZPYjkfT5xOXLyhkvpF8EgK3GN5o4HMclEe2rhQVr1jQ==",
+      "path": "autofixture.automoq/4.18.1",
+      "hashPath": "autofixture.automoq.4.18.1.nupkg.sha512"
+    },
+    "AutoFixture.SeedExtensions/4.18.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-w6+5gcgBVmPRpBIi6sbRr971cTfRWkKckptYeQOgTOksIGSAXIyFHdKgvMjy1fdZv1LspBxQtu6kh/tLmNrodw==",
+      "path": "autofixture.seedextensions/4.18.1",
+      "hashPath": "autofixture.seedextensions.4.18.1.nupkg.sha512"
+    },
+    "AutoFixture.Xunit2/4.18.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-I5Cwv1bvWb0lf2x2zO42bBQ2WaGudBh7tVBCzKIf8KmRJG+hmYY7ku3znnFZDVxbQaihNaqNkztLTwK4PwaoWg==",
+      "path": "autofixture.xunit2/4.18.1",
+      "hashPath": "autofixture.xunit2.4.18.1.nupkg.sha512"
+    },
+    "AwesomeAssertions/9.6.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-8kdtgI+tZIgP46ncnk650/dU4JSrn+n2Dkic8FvjIFn72P6Nv1Afyr5F8F3PsokHg1GBSBVo1/Z+eZOrU5esSA==",
+      "path": "awesomeassertions/9.6.0",
+      "hashPath": "awesomeassertions.9.6.0.nupkg.sha512"
+    },
+    "Azure.Core/1.53.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-x9c/toFMOtRrlTdFuE7rlGCVAduQzWVfKmLz5juj41zJAXEhYD5hluiUyyAEzJ6OxpBnKtiaBztzwpZITAVjtg==",
+      "path": "azure.core/1.53.0",
+      "hashPath": "azure.core.1.53.0.nupkg.sha512"
+    },
+    "Azure.Identity/1.21.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-GeFv8sGwRKvDKwI2WFy8r0mhmlxEVZg24Sit2NogTjiSO8RVjllWM65OT6e1sKjOvG8V74y7hAbaELUUPjZQSw==",
+      "path": "azure.identity/1.21.0",
+      "hashPath": "azure.identity.1.21.0.nupkg.sha512"
+    },
+    "BenchmarkDotNet/0.16.0-preview.2": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-5bC59TsJDtEMgRs45rwily6iuFFCkRCFCieGZI9+9lmM+GxFlP3nXVE1/whAC36HisUPPfTnKwBVngA2ZYcTCg==",
+      "path": "benchmarkdotnet/0.16.0-preview.2",
+      "hashPath": "benchmarkdotnet.0.16.0-preview.2.nupkg.sha512"
+    },
+    "BenchmarkDotNet.Annotations/0.16.0-preview.2": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-V+D1LCrn63UbeG8qQvoJiDTujP5Cb+yE5G4tTCUDqgQq8VxM7gk82+GtZSlF1/fpzQ6Wkt44LK30+RphvUBdWQ==",
+      "path": "benchmarkdotnet.annotations/0.16.0-preview.2",
+      "hashPath": "benchmarkdotnet.annotations.0.16.0-preview.2.nupkg.sha512"
+    },
+    "Castle.Core/5.2.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-wHARzQA695jwwKreOzNsq54KiGqKP38tv8hi8e2FXDEC/sA6BtrX90tVPDkOfVu13PbEzr00TCV8coikl+D1Iw==",
+      "path": "castle.core/5.2.1",
+      "hashPath": "castle.core.5.2.1.nupkg.sha512"
+    },
+    "CommandLineParser/2.9.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-OE0sl1/sQ37bjVsPKKtwQlWDgqaxWgtme3xZz7JssWUzg5JpMIyHgCTY9MVMxOg48fJ1AgGT3tgdH5m/kQ5xhA==",
+      "path": "commandlineparser/2.9.1",
+      "hashPath": "commandlineparser.2.9.1.nupkg.sha512"
+    },
+    "deniszykov.WebSocketListener/4.2.19": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-Mt7/Bs3kyaXIkJrboodz9N3Fe+Ricm5J9S3UNP66UpyECTqYW3a7EJHXJf1qVLjHAIqqHkhpSOJ46U5qI1sUfA==",
+      "path": "deniszykov.websocketlistener/4.2.19",
+      "hashPath": "deniszykov.websocketlistener.4.2.19.nupkg.sha512"
+    },
+    "Fare/2.1.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-HaI8puqA66YU7/9cK4Sgbs1taUTP1Ssa4QT2PIzqJ7GvAbN1QgkjbRsjH+FSbMh1MJdvS0CIwQNLtFT+KF6KpA==",
+      "path": "fare/2.1.1",
+      "hashPath": "fare.2.1.1.nupkg.sha512"
+    },
+    "Gee.External.Capstone/2.3.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-2ap/rYmjtzCOT8hxrnEW/QeiOt+paD8iRrIcdKX0cxVwWLFa1e+JDBNeECakmccXrSFeBQuu5AV8SNkipFMMMw==",
+      "path": "gee.external.capstone/2.3.0",
+      "hashPath": "gee.external.capstone.2.3.0.nupkg.sha512"
+    },
+    "Iced/1.21.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-dv5+81Q1TBQvVMSOOOmRcjJmvWcX3BZPZsIq31+RLc5cNft0IHAyNlkdb7ZarOWG913PyBoFDsDXoCIlKmLclg==",
+      "path": "iced/1.21.0",
+      "hashPath": "iced.1.21.0.nupkg.sha512"
+    },
+    "Microsoft.Bcl.AsyncInterfaces/10.0.11": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-pUkYI1f99hY9giu/MRaEVN53RO7skXwR7FGtVvFJCK5ezdg5i0W+z1yj/91X5aKv07xGuSB5n1g/Zt2P4Ooq6g==",
+      "path": "microsoft.bcl.asyncinterfaces/10.0.11",
+      "hashPath": "microsoft.bcl.asyncinterfaces.10.0.11.nupkg.sha512"
+    },
+    "Microsoft.CodeAnalysis.Common/5.6.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-eWYNB5e92PSdkQ0xcmy2aLtrvBXNydnVi0Hj/VjaAely6XBqA3By+ClGAJaj4d16pzQmrXPLLK9RDVuS1Ec9xQ==",
+      "path": "microsoft.codeanalysis.common/5.6.0",
+      "hashPath": "microsoft.codeanalysis.common.5.6.0.nupkg.sha512"
+    },
+    "Microsoft.CodeAnalysis.CSharp/5.6.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-r1DrKQ/L0xTw03wJrLr36AMQNslyaeEKBFyFmQcOKa8HX3YvmhY//JEUafb6IR/m0gmaUVCfBTWitKJRNb7YAA==",
+      "path": "microsoft.codeanalysis.csharp/5.6.0",
+      "hashPath": "microsoft.codeanalysis.csharp.5.6.0.nupkg.sha512"
+    },
+    "Microsoft.CodeCoverage/18.12.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-OhOPSaCAQhBJgXF1OrX0uK3eTkwZ1XnM44iGLZplYgKrmgKzQUdv9xtGGaE568RuQ738TlrTJ3pm9aWL5FH7iw==",
+      "path": "microsoft.codecoverage/18.12.0",
+      "hashPath": "microsoft.codecoverage.18.12.0.nupkg.sha512"
+    },
+    "Microsoft.Diagnostics.NETCore.Client/0.2.661903": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-3ISv5jXar4dHBt/7Rz3YdnR3VpnC94BhSdSvuq8ZuKgCOcVuTdmgRnq0hUzJyL/z8Ge4VekFjhui2aufUXPdvg==",
+      "path": "microsoft.diagnostics.netcore.client/0.2.661903",
+      "hashPath": "microsoft.diagnostics.netcore.client.0.2.661903.nupkg.sha512"
+    },
+    "Microsoft.Diagnostics.Runtime/4.1.745802": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-2rAGwsWz6eX8T9wXzkfBZH8sKOlq+YKLd7HaEIHn9iK/TL0mNn43ial6Li5VmLl8pzC2OATNPhI3q3ZS9mw9vg==",
+      "path": "microsoft.diagnostics.runtime/4.1.745802",
+      "hashPath": "microsoft.diagnostics.runtime.4.1.745802.nupkg.sha512"
+    },
+    "Microsoft.Diagnostics.Tracing.TraceEvent/3.2.5": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-dVHew6DC1WpSrG2fUKg8bLvhr5/9mug41MJtcws4fKLJ4V9Kd2610PYg0mFd837YvJwvwWTYQlGBbWvRZHs2mg==",
+      "path": "microsoft.diagnostics.tracing.traceevent/3.2.5",
+      "hashPath": "microsoft.diagnostics.tracing.traceevent.3.2.5.nupkg.sha512"
+    },
+    "Microsoft.Identity.Client/4.83.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-jOLIrZ3cynoqHLLO1cXplFFabrhrMEYs/EuKHvmCyrOm1axqiVFT6nCSnHxk7w5+d2BeQfCdM12Yf/0X7OeS1g==",
+      "path": "microsoft.identity.client/4.83.1",
+      "hashPath": "microsoft.identity.client.4.83.1.nupkg.sha512"
+    },
+    "Microsoft.Identity.Client.Extensions.Msal/4.83.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-I3k4J4Hj4KbLEFanjeUzzDOVecukETaTgEkJ7h2pP/Yazs6SLp6TVUTo/Eo+ptPXMwvc+iX7rBFtMSUrA7R+Mg==",
+      "path": "microsoft.identity.client.extensions.msal/4.83.1",
+      "hashPath": "microsoft.identity.client.extensions.msal.4.83.1.nupkg.sha512"
+    },
+    "Microsoft.IdentityModel.Abstractions/8.14.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-iwbCpSjD3ehfTwBhtSNEtKPK0ICun6ov7Ibx6ISNA9bfwIyzI2Siwyi9eJFCJBwxowK9xcA1mj+jBWiigeqgcQ==",
+      "path": "microsoft.identitymodel.abstractions/8.14.0",
+      "hashPath": "microsoft.identitymodel.abstractions.8.14.0.nupkg.sha512"
+    },
+    "Microsoft.ML.Tokenizers/3.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-0fee9Ydsd6zmq2ofM5cKeV/CzvEjzPbgwuqWyU3+imlDgbGA6DjnxTK13Gb0IyS9PPYdGphq+mILBcQvF+Z95A==",
+      "path": "microsoft.ml.tokenizers/3.0.0",
+      "hashPath": "microsoft.ml.tokenizers.3.0.0.nupkg.sha512"
+    },
+    "Microsoft.ML.Tokenizers.Data.Cl100kBase/3.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-TQ+T5fjsfyWczZ2Wgyu1GpI2EdHeu2OSAHPWArCEWiDDeGy1f85HIcYqTYP/QiF3fyVjVeVpuX6+yw/gHD7/iw==",
+      "path": "microsoft.ml.tokenizers.data.cl100kbase/3.0.0",
+      "hashPath": "microsoft.ml.tokenizers.data.cl100kbase.3.0.0.nupkg.sha512"
+    },
+    "Microsoft.ML.Tokenizers.Data.O200kBase/3.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-x2+bw8YPxh81GvJnxsr+ctmENqL56o07foOWtspn8JUyhayVRf/D38YLXJcMTBVaUFSWrgydbY7I6o5Op7cmzw==",
+      "path": "microsoft.ml.tokenizers.data.o200kbase/3.0.0",
+      "hashPath": "microsoft.ml.tokenizers.data.o200kbase.3.0.0.nupkg.sha512"
+    },
+    "Microsoft.NET.Test.Sdk/18.12.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-MdVkskM2ZCKSlNts5DIbz9MZidX7SwcXKBoBqY4XT91b30hAwC8PkjWbdGKRak6BKAD1BQqaZnh/SD0AJGoDCQ==",
+      "path": "microsoft.net.test.sdk/18.12.0",
+      "hashPath": "microsoft.net.test.sdk.18.12.0.nupkg.sha512"
+    },
+    "Microsoft.TestPlatform.ObjectModel/18.12.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-ilT2o4v/c1joLgsfzS4dYQ71bWAy/RsA6fBY7f5OEUpUsUhwIzoliGeXdS3yctWuy4NZyuSVlO7dPX4ed7R06A==",
+      "path": "microsoft.testplatform.objectmodel/18.12.0",
+      "hashPath": "microsoft.testplatform.objectmodel.18.12.0.nupkg.sha512"
+    },
+    "Microsoft.TestPlatform.TestHost/18.12.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-WTT912JUqmFa2BkCeXPkMCUpbYOqsbeRfRJdhaIQROx49iokgnGPAlKvXmHWKC9nJwWrHwSQfR+k+Qn7NCxfzw==",
+      "path": "microsoft.testplatform.testhost/18.12.0",
+      "hashPath": "microsoft.testplatform.testhost.18.12.0.nupkg.sha512"
+    },
+    "Moq/4.21.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-HUjrhhzEJ/AfbSBCnR8lPkpveVGpV/dNuOlnpfqBNTME93izly1CRV4N5zBySqz4m2yCRlHLPy/PnPzYokbwIg==",
+      "path": "moq/4.21.0",
+      "hashPath": "moq.4.21.0.nupkg.sha512"
+    },
+    "Perfolizer/0.7.5": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-UQArE0sehmPulzxUVePEOZFvUwzAC0MLEOy6N1Ihb3ElMRPqBMLolnuYAkVUbldWJjtLjSnGAs/vc9gkORA+kQ==",
+      "path": "perfolizer/0.7.5",
+      "hashPath": "perfolizer.0.7.5.nupkg.sha512"
+    },
+    "Pragmastat/14.0.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-CllI2zw44GpE95eN09GSDZIG5pEg1WYp5NYq7eOh7JkGcdcOh9WtwLXK+1KiqQLZ8NJoZSeKd57nSZObObrALA==",
+      "path": "pragmastat/14.0.1",
+      "hashPath": "pragmastat.14.0.1.nupkg.sha512"
+    },
+    "SemanticComparison/4.1.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-XRc0ogKkELx/2rLhgEh6CnTmYDV5NxRrqWes8s/iH8C0g3kPh6/wfriPvIIQ2sgPdQ/YQ/ij+D4CyFa6MP4iMw==",
+      "path": "semanticcomparison/4.1.0",
+      "hashPath": "semanticcomparison.4.1.0.nupkg.sha512"
+    },
+    "SerializerFoundation/0.2.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-onwSmfx/gDRuQZC+mS9xzc5+KnSZtKM9n3dfV0jobMpXzIomuZeq3xfKWLAM3dYPPh3vx301YRB54U2QUA4jzQ==",
+      "path": "serializerfoundation/0.2.1",
+      "hashPath": "serializerfoundation.0.2.1.nupkg.sha512"
+    },
+    "System.ClientModel/1.10.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-lBEWs54F5Y5pZ9hC+8z4S/X76957ex+DPk7WecRHlbIHtrPfbRMMlOgI3iDn4Jpb3bSxvBnKaaHoD59auFjlBA==",
+      "path": "system.clientmodel/1.10.0",
+      "hashPath": "system.clientmodel.1.10.0.nupkg.sha512"
+    },
+    "System.Diagnostics.EventLog/6.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-lcyUiXTsETK2ALsZrX+nWuHSIQeazhqPphLfaRxzdGaG93+0kELqpgEHtwWOlQe7+jSFnKwaCAgL4kjeZCQJnw==",
+      "path": "system.diagnostics.eventlog/6.0.0",
+      "hashPath": "system.diagnostics.eventlog.6.0.0.nupkg.sha512"
+    },
+    "System.IO.Hashing/10.0.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-Dy6ULPb2S0GmNndjKrEIpfibNsc8+FTOoZnqygtFDuyun8vWboQbfMpQtKUXpgTxokR5E4zFHETpNnGfeWY6NA==",
+      "path": "system.io.hashing/10.0.1",
+      "hashPath": "system.io.hashing.10.0.1.nupkg.sha512"
+    },
+    "System.Memory.Data/10.0.3": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-MaGhRfGunmrj/nHjtsi9XkhlYJ/ERGWrbA+BiSKNtGnAjc9XlG5EhAvak6VRcX5LYzPF6pBO8nJ613dTgzabig==",
+      "path": "system.memory.data/10.0.3",
+      "hashPath": "system.memory.data.10.0.3.nupkg.sha512"
+    },
+    "System.Security.Cryptography.ProtectedData/4.5.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-wLBKzFnDCxP12VL9ANydSYhk59fC4cvOr9ypYQLPnAj48NQIhqnjdD2yhP8yEKyBJEjERWS9DisKL7rX5eU25Q==",
+      "path": "system.security.cryptography.protecteddata/4.5.0",
+      "hashPath": "system.security.cryptography.protecteddata.4.5.0.nupkg.sha512"
+    },
+    "Toon.DotNet/4.1.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-CDiWnQqJTIkbjsQzhHU+3mY0U52gzb3iXYYzjMN9ut6wl9m36AJqjtDLuIEzqnc8HVdQwSBPeNMmoRNKLCiQWA==",
+      "path": "toon.dotnet/4.1.1",
+      "hashPath": "toon.dotnet.4.1.1.nupkg.sha512"
+    },
+    "Toon.Format/1.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-LUraK8XwRdDWaRjrlRfqO1eJ2gJPRsgjSNfeFT3gNmfjPSkSJ8PZlWh8ZT2kjPSecYSgkG2+VyHEqokQ4iGQ+A==",
+      "path": "toon.format/1.0.0",
+      "hashPath": "toon.format.1.0.0.nupkg.sha512"
+    },
+    "ToonEncoder/2.0.0": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-A1PQy/i3gFD7DgbSZslCXJNImAkZAVnetA4atuAr8uX2oKzxBUB6yJjKUV/r1+pTEjq+/2zXt5z+q2IDE4//2g==",
+      "path": "toonencoder/2.0.0",
+      "hashPath": "toonencoder.2.0.0.nupkg.sha512"
+    },
+    "ToonNet.Core/4.0.2": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-MJX+jzylXpAWcDG4pNG4rnK69yV9Zzkfk9nQB1xXxr/RprSlkFX1OolSFma8w18LdPS8+qEodhEZB9TpBuxnnA==",
+      "path": "toonnet.core/4.0.2",
+      "hashPath": "toonnet.core.4.0.2.nupkg.sha512"
+    },
+    "xunit/2.9.3": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-TlXQBinK35LpOPKHAqbLY4xlEen9TBafjs0V5KnA4wZsoQLQJiirCR4CbIXvOH8NzkW4YeJKP5P/Bnrodm0h9Q==",
+      "path": "xunit/2.9.3",
+      "hashPath": "xunit.2.9.3.nupkg.sha512"
+    },
+    "xunit.abstractions/2.0.3": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-pot1I4YOxlWjIb5jmwvvQNbTrZ3lJQ+jUGkGjWE3hEFM0l5gOnBWS+H3qsex68s5cO52g+44vpGzhAt+42vwKg==",
+      "path": "xunit.abstractions/2.0.3",
+      "hashPath": "xunit.abstractions.2.0.3.nupkg.sha512"
+    },
+    "xunit.assert/2.9.3": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-/Kq28fCE7MjOV42YLVRAJzRF0WmEqsmflm0cfpMjGtzQ2lR5mYVj1/i0Y8uDAOLczkL3/jArrwehfMD0YogMAA==",
+      "path": "xunit.assert/2.9.3",
+      "hashPath": "xunit.assert.2.9.3.nupkg.sha512"
+    },
+    "xunit.categories/3.0.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-je4ogEoneIl21pqiGPPF1iWFUP1UKV+//clBmBpJikZXapcoUH6CjEu1YOVSGkmfrpg1wWxmlXew2wfAkqOuGQ==",
+      "path": "xunit.categories/3.0.1",
+      "hashPath": "xunit.categories.3.0.1.nupkg.sha512"
+    },
+    "xunit.core/2.9.3": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-BiAEvqGvyme19wE0wTKdADH+NloYqikiU0mcnmiNyXaF9HyHmE6sr/3DC5vnBkgsWaE6yPyWszKSPSApWdRVeQ==",
+      "path": "xunit.core/2.9.3",
+      "hashPath": "xunit.core.2.9.3.nupkg.sha512"
+    },
+    "xunit.extensibility.core/2.9.3": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-kf3si0YTn2a8J8eZNb+zFpwfoyvIrQ7ivNk5ZYA5yuYk1bEtMe4DxJ2CF/qsRgmEnDr7MnW1mxylBaHTZ4qErA==",
+      "path": "xunit.extensibility.core/2.9.3",
+      "hashPath": "xunit.extensibility.core.2.9.3.nupkg.sha512"
+    },
+    "xunit.extensibility.execution/2.9.3": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-yMb6vMESlSrE3Wfj7V6cjQ3S4TXdXpRqYeNEI3zsX31uTsGMJjEw6oD5F5u1cHnMptjhEECnmZSsPxB6ChZHDQ==",
+      "path": "xunit.extensibility.execution/2.9.3",
+      "hashPath": "xunit.extensibility.execution.2.9.3.nupkg.sha512"
+    },
+    "Axon/2.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Axon.Native/2.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

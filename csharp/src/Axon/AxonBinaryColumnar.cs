@@ -80,6 +80,11 @@ internal static class AxonBinaryColumnar
             return value;
         }
 
+        if (u == typeof(Utf8String))
+        {
+            return value is Utf8String u8 ? u8 : Utf8String.FromString(value.ToString());
+        }
+
         if (u == typeof(Uri))
         {
             return new Uri(value.ToString()!, UriKind.RelativeOrAbsolute);
@@ -172,19 +177,8 @@ internal static class AxonBinaryColumnar
         return specialized ?? new BoxedColumnCodec<T>(prop, fieldName, kind);
     }
 
-    public static int CountPresent(ReadOnlySpan<byte> nullMask, int liveCount)
-    {
-        var nulls = 0;
-        for (var i = 0; i < liveCount; i++)
-        {
-            if (AxonBinaryCodec.GetBit(nullMask, i))
-            {
-                nulls++;
-            }
-        }
-
-        return liveCount - nulls;
-    }
+    public static int CountPresent(ReadOnlySpan<byte> nullMask, int liveCount) =>
+        AxonBinaryV3Fast.CountPresent(nullMask, liveCount);
 
     public static void WriteScalarValue(AxonBinaryCodec.PooledByteWriter writer, object value, BinaryTypeKind kind)
     {
@@ -216,6 +210,16 @@ internal static class AxonBinaryColumnar
         if (pt == typeof(string))
         {
             return new StringColumnCodec<T>(prop, fieldName);
+        }
+
+        if (pt == typeof(Utf8String))
+        {
+            return new Utf8StringColumnCodec<T>(prop, fieldName);
+        }
+
+        if (pt == typeof(Utf8String?))
+        {
+            return new NullableUtf8StringColumnCodec<T>(prop, fieldName);
         }
 
         if (pt == typeof(int))
@@ -344,7 +348,15 @@ internal static class AxonBinaryColumnar
         switch (kind)
         {
             case BinaryTypeKind.String:
-                writer.WriteUtf8String(value is Uri uri ? uri.OriginalString : value.ToString() ?? string.Empty);
+                if (value is Utf8String u8)
+                {
+                    writer.WriteUtf8Bytes(u8.Span);
+                }
+                else
+                {
+                    writer.WriteUtf8String(value is Uri uri ? uri.OriginalString : value.ToString() ?? string.Empty);
+                }
+
                 return true;
             case BinaryTypeKind.Int32:
                 writer.WriteInt32((int)value);
@@ -521,7 +533,7 @@ internal static class AxonBinaryColumnar
 
     private static BinaryTypeKind? TryClassifyCore(Type u)
     {
-        if (u == typeof(string))
+        if (u == typeof(string) || u == typeof(Utf8String))
         {
             return BinaryTypeKind.String;
         }
@@ -816,6 +828,182 @@ internal static class AxonBinaryColumnar
             _set?.Invoke(ref instance, value?.ToString());
     }
 
+    private sealed class Utf8StringColumnCodec<T> : IColumnCodec<T>
+    {
+        private readonly Func<T, Utf8String> _get;
+        private readonly TypedSetter<T, Utf8String>? _set;
+
+        public Utf8StringColumnCodec(PropertyInfo prop, string name)
+        {
+            Name = name;
+            _get = CompileTypedGetter<T, Utf8String>(prop);
+            _set = CompileTypedSetter<T, Utf8String>(prop);
+        }
+
+        public string Name { get; }
+
+        public BinaryTypeKind Kind => BinaryTypeKind.String;
+
+        public byte InspectFlags(ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls) => 0;
+
+        public void WriteColumn(AxonBinaryCodec.PooledByteWriter writer, ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
+        {
+            if (!hasRowNulls)
+            {
+                for (var r = 0; r < items.Length; r++)
+                {
+                    writer.WriteUtf8Bytes(_get(items[r]).Span);
+                }
+
+                return;
+            }
+
+            for (var r = 0; r < items.Length; r++)
+            {
+                if (!AxonBinaryCodec.GetBit(rowNullMask, r))
+                {
+                    writer.WriteUtf8Bytes(_get(items[r]).Span);
+                }
+            }
+        }
+
+        public void ReadColumn(ref AxonBinaryCodec.BinarySpanReader reader, Span<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
+        {
+            var hasNulls = (colFlags & ColFlagHasNulls) != 0;
+            if (!hasNulls && !hasRowNulls)
+            {
+                for (var r = 0; r < items.Length; r++)
+                {
+                    var val = reader.ReadUtf8StringValue();
+                    _set?.Invoke(ref items[r], val);
+                }
+
+                return;
+            }
+
+            var nullMask = hasNulls ? reader.ReadSlice(AxonBinaryCodec.GetBitMaskByteLength(liveCount)) : ReadOnlySpan<byte>.Empty;
+            var liveIdx = 0;
+            for (var r = 0; r < items.Length; r++)
+            {
+                if (hasRowNulls && AxonBinaryCodec.GetBit(rowNullMask, r))
+                {
+                    continue;
+                }
+
+                var isNull = hasNulls && AxonBinaryCodec.GetBit(nullMask, liveIdx);
+                liveIdx++;
+                var val = isNull ? Utf8String.Empty : reader.ReadUtf8StringValue();
+                _set?.Invoke(ref items[r], val);
+            }
+        }
+
+        public void SetBoxed(ref T instance, object? value) =>
+            _set?.Invoke(ref instance, value is Utf8String u8 ? u8 : Utf8String.FromString(value?.ToString()));
+    }
+
+    private sealed class NullableUtf8StringColumnCodec<T> : IColumnCodec<T>
+    {
+        private readonly Func<T, Utf8String?> _get;
+        private readonly TypedSetter<T, Utf8String?>? _set;
+
+        public NullableUtf8StringColumnCodec(PropertyInfo prop, string name)
+        {
+            Name = name;
+            _get = CompileTypedGetter<T, Utf8String?>(prop);
+            _set = CompileTypedSetter<T, Utf8String?>(prop);
+        }
+
+        public string Name { get; }
+
+        public BinaryTypeKind Kind => BinaryTypeKind.String;
+
+        public byte InspectFlags(ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls)
+        {
+            for (var r = 0; r < items.Length; r++)
+            {
+                if ((!hasRowNulls || !AxonBinaryCodec.GetBit(rowNullMask, r)) && !_get(items[r]).HasValue)
+                {
+                    return ColFlagHasNulls;
+                }
+            }
+
+            return 0;
+        }
+
+        public void WriteColumn(AxonBinaryCodec.PooledByteWriter writer, ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
+        {
+            var hasNulls = (colFlags & ColFlagHasNulls) != 0;
+            if (hasNulls)
+            {
+                var mask = writer.ReserveZeroed(AxonBinaryCodec.GetBitMaskByteLength(liveCount));
+                var liveIdx = 0;
+                for (var r = 0; r < items.Length; r++)
+                {
+                    if (hasRowNulls && AxonBinaryCodec.GetBit(rowNullMask, r))
+                    {
+                        continue;
+                    }
+
+                    if (!_get(items[r]).HasValue)
+                    {
+                        AxonBinaryCodec.SetBit(mask, liveIdx);
+                    }
+
+                    liveIdx++;
+                }
+            }
+
+            for (var r = 0; r < items.Length; r++)
+            {
+                if (hasRowNulls && AxonBinaryCodec.GetBit(rowNullMask, r))
+                {
+                    continue;
+                }
+
+                var val = _get(items[r]);
+                if (val.HasValue)
+                {
+                    writer.WriteUtf8Bytes(val.Value.Span);
+                }
+            }
+        }
+
+        public void ReadColumn(ref AxonBinaryCodec.BinarySpanReader reader, Span<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
+        {
+            var hasNulls = (colFlags & ColFlagHasNulls) != 0;
+            var nullMask = hasNulls ? reader.ReadSlice(AxonBinaryCodec.GetBitMaskByteLength(liveCount)) : ReadOnlySpan<byte>.Empty;
+            var liveIdx = 0;
+            for (var r = 0; r < items.Length; r++)
+            {
+                if (hasRowNulls && AxonBinaryCodec.GetBit(rowNullMask, r))
+                {
+                    continue;
+                }
+
+                var isNull = hasNulls && AxonBinaryCodec.GetBit(nullMask, liveIdx);
+                liveIdx++;
+                Utf8String? val = isNull ? null : reader.ReadUtf8StringValue();
+                _set?.Invoke(ref items[r], val);
+            }
+        }
+
+        public void SetBoxed(ref T instance, object? value)
+        {
+            if (_set is null)
+            {
+                return;
+            }
+
+            Utf8String? converted = value switch
+            {
+                null => null,
+                Utf8String u8 => u8,
+                _ => Utf8String.FromString(value.ToString()),
+            };
+            _set(ref instance, converted);
+        }
+    }
+
     private sealed class Int32ColumnCodec<T> : IColumnCodec<T>
     {
         private readonly Func<T, int> _get;
@@ -837,6 +1025,25 @@ internal static class AxonBinaryColumnar
         public void WriteColumn(AxonBinaryCodec.PooledByteWriter writer, ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
         {
             var prev = 0L;
+            if (!hasRowNulls && items.Length >= 16)
+            {
+                Span<int> chunk = stackalloc int[257];
+                var r = 0;
+                while (r < items.Length)
+                {
+                    var n = Math.Min(257, items.Length - r);
+                    for (var k = 0; k < n; k++)
+                    {
+                        chunk[k] = _get(items[r + k]);
+                    }
+
+                    writer.WriteDeltaInt32Chunk(chunk[..n], ref prev);
+                    r += n;
+                }
+
+                return;
+            }
+
             for (var r = 0; r < items.Length; r++)
             {
                 if (hasRowNulls && AxonBinaryCodec.GetBit(rowNullMask, r))
@@ -854,6 +1061,12 @@ internal static class AxonBinaryColumnar
         {
             var hasNulls = (colFlags & ColFlagHasNulls) != 0;
             var isDelta = (colFlags & ColFlagDeltaEncoded) != 0;
+            if (!hasNulls && !hasRowNulls && isDelta && items.Length >= 16)
+            {
+                ReadDeltaSimd(ref reader, items);
+                return;
+            }
+
             var nullMask = hasNulls ? reader.ReadSlice(AxonBinaryCodec.GetBitMaskByteLength(liveCount)) : ReadOnlySpan<byte>.Empty;
             var prev = 0L;
             var liveIdx = 0;
@@ -891,6 +1104,27 @@ internal static class AxonBinaryColumnar
             if (value is not null)
             {
                 _set?.Invoke(ref instance, Convert.ToInt32(value, CultureInfo.InvariantCulture));
+            }
+        }
+
+        private void ReadDeltaSimd(ref AxonBinaryCodec.BinarySpanReader reader, Span<T> items)
+        {
+            var prev = 0L;
+            Span<int> chunk = stackalloc int[256];
+            var r = 0;
+            while (r < items.Length)
+            {
+                var n = Math.Min(256, items.Length - r);
+                reader.DecodeDeltaInt32Chunk(chunk[..n], ref prev);
+                if (_set is not null)
+                {
+                    for (var k = 0; k < n; k++)
+                    {
+                        _set(ref items[r + k], chunk[k]);
+                    }
+                }
+
+                r += n;
             }
         }
     }
@@ -1212,6 +1446,27 @@ internal static class AxonBinaryColumnar
 
         public void WriteColumn(AxonBinaryCodec.PooledByteWriter writer, ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
         {
+            if (!hasRowNulls && liveCount >= 16)
+            {
+                var dst = writer.ReserveUninitialized(AxonBinaryCodec.GetBitMaskByteLength(liveCount));
+                Span<byte> chunk = stackalloc byte[256];
+                var r = 0;
+                var dstOff = 0;
+                while (r < items.Length)
+                {
+                    var n = Math.Min(256, items.Length - r);
+                    for (var k = 0; k < n; k++)
+                    {
+                        chunk[k] = _get(items[r + k]) ? (byte)1 : (byte)0;
+                    }
+
+                    dstOff += AxonSimdKernels.PackBooleans(chunk[..n], dst[dstOff..]);
+                    r += n;
+                }
+
+                return;
+            }
+
             var bits = writer.ReserveZeroed(AxonBinaryCodec.GetBitMaskByteLength(liveCount));
             var liveIdx = 0;
             for (var r = 0; r < items.Length; r++)
@@ -1233,6 +1488,12 @@ internal static class AxonBinaryColumnar
         public void ReadColumn(ref AxonBinaryCodec.BinarySpanReader reader, Span<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
         {
             var hasNulls = (colFlags & ColFlagHasNulls) != 0;
+            if (!hasNulls && !hasRowNulls && liveCount >= 16)
+            {
+                ReadBoolsSimd(ref reader, items);
+                return;
+            }
+
             var nullMask = hasNulls ? reader.ReadSlice(AxonBinaryCodec.GetBitMaskByteLength(liveCount)) : ReadOnlySpan<byte>.Empty;
             var presentCount = hasNulls ? CountPresent(nullMask, liveCount) : liveCount;
             var bits = reader.ReadSlice(AxonBinaryCodec.GetBitMaskByteLength(presentCount));
@@ -1259,6 +1520,30 @@ internal static class AxonBinaryColumnar
             if (value is not null)
             {
                 _set?.Invoke(ref instance, Convert.ToBoolean(value, CultureInfo.InvariantCulture));
+            }
+        }
+
+        private void ReadBoolsSimd(ref AxonBinaryCodec.BinarySpanReader reader, Span<T> items)
+        {
+            var bits = reader.ReadSlice(AxonBinaryCodec.GetBitMaskByteLength(items.Length));
+            Span<byte> chunk = stackalloc byte[256];
+            var r = 0;
+            var srcOff = 0;
+            while (r < items.Length)
+            {
+                var n = Math.Min(256, items.Length - r);
+                var pBytes = (n + 7) >> 3;
+                _ = AxonSimdKernels.UnpackBooleans(bits.Slice(srcOff, pBytes), chunk[..n]);
+                srcOff += pBytes;
+                if (_set is not null)
+                {
+                    for (var k = 0; k < n; k++)
+                    {
+                        _set(ref items[r + k], chunk[k] != 0);
+                    }
+                }
+
+                r += n;
             }
         }
     }

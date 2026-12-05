@@ -1,0 +1,8 @@
+`Readings[6](id:I,service:S,region:S,at:T,load:F,ok:B,note:S?)
+100|gateway|eu-west|2025-03-01T08:00:00Z|0.25|1|_
+101|worker|eu-west|2025-03-01T08:01:00Z|0.5|1|_
+102|gateway|eu-west|2025-03-01T08:02:00Z|0.5|1|_
+103|worker|eu-west|2025-03-01T08:03:00Z|0.75|0|"queue|retry, full"
+105|gateway|eu-west|2025-03-01T08:04:00Z|0.5|1|_
+106|worker|eu-west|2025-03-01T08:06:00Z|0.25|1|_
+~

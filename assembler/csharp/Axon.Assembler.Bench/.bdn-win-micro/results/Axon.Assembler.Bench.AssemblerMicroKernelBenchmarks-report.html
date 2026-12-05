@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>Axon.Assembler.Bench.AssemblerMicroKernelBenchmarks</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.16.0-preview.2, Windows 11 (10.0.26300.9974)
+13th Gen Intel Core i9-13980HX 2.42GHz, 1 CPU, 32 logical and 24 physical cores
+Memory: 127.7 GB Total, 92.1 GB Available
+.NET SDK 11.0.100
+  [Host]   : .NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3
+  ShortRun : .NET 11.0.0 (11.0.0, 11.0.26.53018), X64 RyuJIT x86-64-v3
+</code></pre>
+<pre><code>Job=ShortRun  IterationCount=8  LaunchCount=1  
+WarmupCount=3  
+</code></pre>
+
+<table>
+<thead><tr><th>Method                                            </th><th>Mean</th><th>Error</th><th>StdDev</th><th>Rank</th><th>Allocated</th>
+</tr>
+</thead><tbody><tr><td>&#39;CountRows (64KB): Pure C# Span.Count&#39;</td><td>685.84 ns</td><td>10.801 ns</td><td>5.649 ns</td><td>7</td><td>-</td>
+</tr><tr><td>&#39;CountRows (64KB): ASM AVX2 (Axon.Native)&#39;</td><td>636.35 ns</td><td>6.906 ns</td><td>3.066 ns</td><td>7</td><td>-</td>
+</tr><tr><td>&#39;DeltaVarInt32 Enc (1K): Pure C# Scalar&#39;</td><td>476.19 ns</td><td>5.766 ns</td><td>3.016 ns</td><td>6</td><td>-</td>
+</tr><tr><td>&#39;DeltaVarInt32 Enc (1K): Pure C# SIMD (AxonSimdKernels)&#39;</td><td>230.08 ns</td><td>2.433 ns</td><td>1.273 ns</td><td>4</td><td>-</td>
+</tr><tr><td>&#39;DeltaVarInt32 Enc (1K): ASM x64 (Axon.Native)&#39;</td><td>110.84 ns</td><td>1.607 ns</td><td>0.714 ns</td><td>2</td><td>-</td>
+</tr><tr><td>&#39;DeltaVarInt32 Dec (1K): Pure C# Scalar&#39;</td><td>674.72 ns</td><td>2.807 ns</td><td>1.246 ns</td><td>7</td><td>-</td>
+</tr><tr><td>&#39;DeltaVarInt32 Dec (1K): Pure C# SIMD (AxonSimdKernels)&#39;</td><td>327.59 ns</td><td>3.447 ns</td><td>1.530 ns</td><td>5</td><td>-</td>
+</tr><tr><td>&#39;DeltaVarInt32 Dec (1K): ASM x64 (Axon.Native)&#39;</td><td>189.39 ns</td><td>1.264 ns</td><td>0.561 ns</td><td>3</td><td>-</td>
+</tr><tr><td>&#39;PackBooleans (1K): Pure C# Scalar&#39;</td><td>582.58 ns</td><td>4.273 ns</td><td>2.235 ns</td><td>7</td><td>-</td>
+</tr><tr><td>&#39;PackBooleans (1K): Pure C# SIMD (AxonSimdKernels)&#39;</td><td>18.18 ns</td><td>0.150 ns</td><td>0.067 ns</td><td>1</td><td>-</td>
+</tr><tr><td>&#39;PackBooleans (1K): ASM AVX2 (Axon.Native)&#39;</td><td>12.25 ns</td><td>0.152 ns</td><td>0.067 ns</td><td>1</td><td>-</td>
+</tr><tr><td>&#39;UnpackBooleans (1K): Pure C# Scalar&#39;</td><td>374.48 ns</td><td>3.386 ns</td><td>1.771 ns</td><td>5</td><td>-</td>
+</tr><tr><td>&#39;UnpackBooleans (1K): Pure C# SIMD (AxonSimdKernels)&#39;</td><td>16.61 ns</td><td>0.373 ns</td><td>0.195 ns</td><td>1</td><td>-</td>
+</tr><tr><td>&#39;UnpackBooleans (1K): ASM x64 (Axon.Native)&#39;</td><td>14.42 ns</td><td>0.105 ns</td><td>0.055 ns</td><td>1</td><td>-</td>
+</tr></tbody></table>
+</body>
+</html>

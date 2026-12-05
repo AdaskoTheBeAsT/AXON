@@ -13,6 +13,7 @@ internal static class AxonTypeSchemaHelper
     {
         var u = Nullable.GetUnderlyingType(type) ?? type;
         return u == typeof(string)
+            || u == typeof(Utf8String)
             || u == typeof(int)
             || u == typeof(long)
             || u == typeof(short)
@@ -114,7 +115,7 @@ internal static class AxonTypeSchemaHelper
     public static char GetTypeCode(Type propertyType)
     {
         var u = Nullable.GetUnderlyingType(propertyType) ?? propertyType;
-        if (u == typeof(string))
+        if (u == typeof(string) || u == typeof(Utf8String))
         {
             return 'S';
         }

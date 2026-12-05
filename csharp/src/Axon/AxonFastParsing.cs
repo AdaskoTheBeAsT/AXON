@@ -175,9 +175,32 @@ internal static class AxonFastParsing
         return Half.TryParse(s, NumberStyles.Float | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryParseDecimal(ReadOnlySpan<char> s, out decimal value) =>
-        decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    public static bool TryParseDecimal(ReadOnlySpan<char> s, out decimal value)
+    {
+        var len = s.Length;
+        if (len == 0)
+        {
+            value = 0m;
+            return false;
+        }
+
+        ref var src = ref MemoryMarshal.GetReference(s);
+        var d0 = (uint)(src - '0');
+        if (d0 <= 9u && len <= 19)
+        {
+            if (len >= 4
+                && Unsafe.Add(ref src, len - 3) == '.'
+                && TryParseUnsignedScale2Decimal(ref src, len, d0, out value))
+            {
+                return true;
+            }
+
+            return TryParseDecimalGeneral(s, ref src, start: 0, negative: false, out value);
+        }
+
+        return TryParseDecimalSignedOrFallback(s, out value);
+    }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
     public static bool TryParseTimestamp(ReadOnlySpan<char> s, DateTime? baseDate, out DateTime value)
@@ -455,6 +478,89 @@ internal static class AxonFastParsing
         }
 
         value = (int)((d0 * 10u) + d1);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool TryParseUnsignedScale2Decimal(ref char src, int len, uint d0, out decimal value)
+    {
+        var intEnd = len - 3;
+        ulong acc = d0;
+        for (var i = 1; i < intEnd; i++)
+        {
+            var d = (uint)(Unsafe.Add(ref src, i) - '0');
+            if (d > 9u)
+            {
+                value = 0m;
+                return false;
+            }
+
+            acc = (acc * 10UL) + d;
+        }
+
+        var f1 = (uint)(Unsafe.Add(ref src, len - 2) - '0');
+        var f2 = (uint)(Unsafe.Add(ref src, len - 1) - '0');
+        if (f1 > 9u || f2 > 9u)
+        {
+            value = 0m;
+            return false;
+        }
+
+        value = AxonFastParsingUtf8.MakeDecimal((acc * 100UL) + (f1 * 10UL) + f2, 0u, negative: false, scale: 2);
+        return true;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool TryParseDecimalSignedOrFallback(ReadOnlySpan<char> s, out decimal value)
+    {
+        if (!TryConsumeSign(s, out var start, out var negative))
+        {
+            value = 0m;
+            return false;
+        }
+
+        if (s.Length - start > 19)
+        {
+            return decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+        }
+
+        return TryParseDecimalGeneral(s, ref MemoryMarshal.GetReference(s), start, negative, out value);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+    private static bool TryParseDecimalGeneral(ReadOnlySpan<char> s, ref char src, int start, bool negative, out decimal value)
+    {
+        var len = s.Length;
+        ulong acc = 0UL;
+        var digits = 0;
+        var dotPos = -1;
+
+        for (var i = start; i < len; i++)
+        {
+            var c = Unsafe.Add(ref src, i);
+            var d = (uint)(c - '0');
+            if (d <= 9u)
+            {
+                acc = (acc * 10UL) + d;
+                digits++;
+            }
+            else if (c == '.' && dotPos < 0)
+            {
+                dotPos = i;
+            }
+            else
+            {
+                return decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+            }
+        }
+
+        if (digits == 0 || digits > 18)
+        {
+            return decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out value);
+        }
+
+        var scale = dotPos >= 0 ? len - dotPos - 1 : 0;
+        value = AxonFastParsingUtf8.MakeDecimal(acc, 0u, negative, scale);
         return true;
     }
 

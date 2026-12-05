@@ -36,6 +36,16 @@ internal static class AxonColumnReaders
         DateTime? baseDate,
         bool strict)
     {
+        if (targetType == typeof(Utf8String))
+        {
+            return reader.ReadUtf8String(fieldName, strict);
+        }
+
+        if (targetType == typeof(Utf8String?))
+        {
+            return reader.ReadNullableUtf8String(fieldName, schemaNullable, strict);
+        }
+
         if (TryReadBoxedCore(ref reader, targetType, fieldName, schemaNullable, baseDate, strict, out var val)
             || TryReadBoxedExtendedInt(ref reader, targetType, fieldName, schemaNullable, strict, out val)
             || TryReadBoxedTemporalAndSpecial(ref reader, targetType, fieldName, schemaNullable, baseDate, strict, out val))
@@ -55,6 +65,16 @@ internal static class AxonColumnReaders
         if (pt == typeof(string))
         {
             return new StringReader<T>(CompileSetter<T, string?>(prop, setMethod));
+        }
+
+        if (pt == typeof(Utf8String))
+        {
+            return new Utf8StringReader<T>(CompileSetter<T, Utf8String>(prop, setMethod));
+        }
+
+        if (pt == typeof(Utf8String?))
+        {
+            return new NullableUtf8StringReader<T>(CompileSetter<T, Utf8String?>(prop, setMethod));
         }
 
         if (pt == typeof(int))
@@ -748,6 +768,18 @@ internal static class AxonColumnReaders
     {
         public void ReadAndSet(ref T instance, ref AxonRowReader reader, string fieldName, bool schemaNullable, DateTime? baseDate, bool strict) =>
             setter?.Invoke(ref instance, reader.ReadString(fieldName, schemaNullable, strict));
+    }
+
+    private sealed class Utf8StringReader<T>(RefSetter<T, Utf8String> setter) : IAxonColumnReader<T>
+    {
+        public void ReadAndSet(ref T instance, ref AxonRowReader reader, string fieldName, bool schemaNullable, DateTime? baseDate, bool strict) =>
+            setter?.Invoke(ref instance, reader.ReadUtf8String(fieldName, strict));
+    }
+
+    private sealed class NullableUtf8StringReader<T>(RefSetter<T, Utf8String?> setter) : IAxonColumnReader<T>
+    {
+        public void ReadAndSet(ref T instance, ref AxonRowReader reader, string fieldName, bool schemaNullable, DateTime? baseDate, bool strict) =>
+            setter?.Invoke(ref instance, reader.ReadNullableUtf8String(fieldName, schemaNullable, strict));
     }
 
     private sealed class Int32Reader<T>(RefSetter<T, int> setter) : IAxonColumnReader<T>

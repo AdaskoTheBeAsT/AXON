@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using AwesomeAssertions;
 using Xunit;
@@ -44,6 +45,80 @@ public class AxonV2CompactTests
         using var ms = new MemoryStream(utf8Bytes);
         var restoredStream = AxonSerializer.Deserialize(ms, SgEmployee.AxonTypeInfo, new AxonSerializerOptions { Strict = true });
         restoredStream.Should().BeEquivalentTo(items);
+    }
+
+    [Fact]
+    public void CompactUtf8_FallbackPreservesRepeatsAndDeltaState()
+    {
+        var text = """
+            `Employee[4,v2@250101](Id:I+,Name,Department[Eng,Sales]?=0,Salary:D,Active:B=1,HireDate:T+,ManagerId:I?)
+            10,"Zoë, \"Lead\"",,12.50,,0,_
+            ,^,1,^,,60,11
+            ,^,_,123-,0,,^
+            3,"_",^,7.50,^,120,_
+            ~
+            """;
+        var options = new AxonSerializerOptions { Strict = true };
+        var codec = SgEmployee.AxonTypeInfo;
+        var (schemas, _) = AxonSerializer.DeserializeRaw(text, strict: true);
+        codec.SupportsCompactUtf8(schemas[0]).Should().BeTrue();
+        var expected = AxonSerializer.Deserialize(text, codec, options);
+        var bytes = Encoding.UTF8.GetBytes(text);
+
+        AxonSerializer.Deserialize(bytes, codec, options).Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
+        AxonSerializer.Deserialize(bytes.AsSpan(), codec, options).Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
+
+        var destination = new SgEmployee[expected.Count];
+        AxonSerializer.Deserialize(bytes.AsMemory(), destination.AsSpan(), codec, options).Should().Be(expected.Count);
+        destination.Should().BeEquivalentTo(expected, o => o.WithStrictOrdering());
+    }
+
+    [Fact]
+    public void CompactUtf8_ReusesDictionaryAndRepeatedStringsWithTypedIntegers()
+    {
+        var text = """
+            `Employee[4,v2@250101](Id:I+,Name,Department[Eng,Sales]?=0,Salary:D,Active:B=1,HireDate:T,ManagerId:I?)
+            10,"Zoë, \"Lead\"",,12.50,,0,+0042
+            ,^,1,^,,^,^
+            ,Bob,0,10.25,,^,-2147483648
+            ,^,_,11.25,,^,_
+            ~
+            """;
+        var options = new AxonSerializerOptions { Strict = true };
+        var codec = SgEmployee.AxonTypeInfo;
+        var rows = AxonSerializer.Deserialize(Encoding.UTF8.GetBytes(text), codec, options);
+
+        rows.Should().BeEquivalentTo(AxonSerializer.Deserialize(text, codec, options), o => o.WithStrictOrdering());
+        rows[1].Name.Should().BeSameAs(rows[0].Name);
+        rows[2].Department.Should().BeSameAs(rows[0].Department);
+        rows[3].Name.Should().BeSameAs(rows[2].Name);
+        rows.Select(row => row.ManagerId).Should().Equal(42, 42, int.MinValue, null);
+    }
+
+    [Fact]
+    public void CompactUtf8_ReusesBackingMemoryForNullableAndEscapedStrings()
+    {
+        var bytes = """
+            `Employees[4,v2](Id:I+,Name,Department[Eng,Ops],Nickname?,Salary:D,Active:B=1)
+            1,Maia,0,Mi,12.50
+            ,"N, \"one\"",1,^,^
+            ,^,0,"^",12.51
+            ,"Changed, \"two\"",^,_,12.52
+            ~
+            """u8.ToArray();
+        var codec = AxonUtf8StringTests.SgUtf8Employee.AxonTypeInfo;
+        var rows = AxonSerializer.Deserialize(bytes, codec, new AxonSerializerOptions { Strict = true });
+
+        MemoryMarshal.TryGetArray(rows[0].Name.Memory, out var name).Should().BeTrue();
+        name.Array.Should().BeSameAs(bytes);
+        MemoryMarshal.TryGetArray(rows[0].Nickname!.Value.Memory, out var nickname).Should().BeTrue();
+        nickname.Array.Should().BeSameAs(bytes);
+        rows[1].Nickname!.Value.Memory.Should().Be(rows[0].Nickname!.Value.Memory);
+        rows[1].Name.ToString().Should().Be("N, \"one\"");
+        rows[2].Name.Memory.Should().Be(rows[1].Name.Memory);
+        rows[2].Department.Memory.Should().Be(rows[0].Department.Memory);
+        rows[2].Nickname!.Value.ToString().Should().Be("^");
+        rows[3].Nickname.Should().BeNull();
     }
 
     [Fact]

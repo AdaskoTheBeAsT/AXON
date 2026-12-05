@@ -1,4 +1,4 @@
-import { AxonParser, AxonSerializer, AxonType, Schema, Row } from './axon.js';
+import { AxonParser, AxonSerializer, AxonType, Schema } from './axon.js';
 
 interface TestUser {
   Id: number;
@@ -338,10 +338,6 @@ describe('Schema', () => {
 
 describe('Row', () => {
   it('should iterate over entries', () => {
-    const schema = new Schema('Test', [
-      { name: 'Id', type: AxonType.Integer, isNullable: false },
-      { name: 'Name', type: AxonType.String, isNullable: false },
-    ]);
     const { dataBlocks } = AxonParser.parse(`\`Test[1](Id:I,Name:S)
 1|Alice
 ~`);
@@ -360,5 +356,124 @@ describe('Row', () => {
     const obj = dataBlocks[0].rows[0].toObject();
 
     expect(obj).toEqual({ Id: 1, Name: 'Alice' });
+  });
+});
+
+describe('AXON v2.0 CompactLlm & Legacy Compatibility', () => {
+  it('should round-trip AXON v2.0 CompactLlm with deltas, defaults, repeat markers, and dictionaries', () => {
+    const depts = ['Engineering', 'Product', 'Sales', 'Operations'];
+    const employees = Array.from({ length: 40 }, (_, i) => ({
+      id: 1001 + i,
+      name: `Employee ${i}`,
+      department: i < 26 ? 'Engineering' : depts[i % depts.length],
+      role: i % 4 === 0 ? 'Staff' : i % 2 === 0 ? 'Senior' : 'Engineer',
+      active: i % 10 !== 0,
+      salary: 120000 + (i % 5) * 5000,
+    }));
+
+    const v1 = AxonSerializer.serialize(employees, 'Employee');
+    const v2 = AxonSerializer.serializeCompactLlm(employees, 'Employee');
+
+    expect(v2).toContain('`Employee[40,v2](');
+    expect(v2).toContain('id:I+');
+    expect(v2.length).toBeLessThan(v1.length);
+
+    const restored = AxonSerializer.deserialize<typeof employees[0]>(v2);
+    expect(restored).toEqual(employees);
+  });
+
+  it('should parse C#/Rust-authored AXON v2.0 payload with dictionaries, defaults, ^, I+, T+, and omitted trailing cells', () => {
+    const csharpV2 = `\`Metric[4,v2@240101](id:I+,host[api-1,api-2]=0,ts:T+,region=us-east)
+100,,2024-01-01T00:00:00Z
+,1,60,eu-west
+,,^,^
++5,,120
+~`;
+
+    const rows = AxonSerializer.deserialize<{
+      id: number;
+      host: string;
+      ts: Date;
+      region: string;
+    }>(csharpV2);
+
+    expect(rows).toHaveLength(4);
+    expect(rows[0].id).toBe(100);
+    expect(rows[0].host).toBe('api-1');
+    expect(rows[0].ts.toISOString()).toBe('2024-01-01T00:00:00.000Z');
+    expect(rows[0].region).toBe('us-east');
+
+    expect(rows[1].id).toBe(101);
+    expect(rows[1].host).toBe('api-2');
+    expect(rows[1].ts.toISOString()).toBe('2024-01-01T00:01:00.000Z');
+    expect(rows[1].region).toBe('eu-west');
+
+    expect(rows[2].id).toBe(102);
+    expect(rows[2].host).toBe('api-1');
+    expect(rows[2].ts.toISOString()).toBe('2024-01-01T00:01:00.000Z');
+    expect(rows[2].region).toBe('eu-west');
+
+    expect(rows[3].id).toBe(107);
+    expect(rows[3].host).toBe('api-1');
+    expect(rows[3].ts.toISOString()).toBe('2024-01-01T00:03:00.000Z');
+    expect(rows[3].region).toBe('us-east');
+  });
+
+  it('should parse legacy @schema / @data / @end documents', () => {
+    const legacy = `@schema User
+Id:I
+Name:S
+Active:B
+@end
+@data User[2]
+1|Alice|1
+2|Bob|0
+@end`;
+
+    const users = AxonSerializer.deserialize<TestUser>(legacy);
+    expect(users).toEqual([
+      { Id: 1, Name: 'Alice', Active: true },
+      { Id: 2, Name: 'Bob', Active: false },
+    ]);
+  });
+
+  it('should support compileCodec and UTF-8 buffer round-trip', () => {
+    const codec = AxonSerializer.compileCodec<TestUser>('User', [
+      { name: 'Id', type: AxonType.Integer, isNullable: false },
+      { name: 'Name', type: AxonType.String, isNullable: false },
+      { name: 'Active', type: AxonType.Boolean, isNullable: false },
+    ]);
+
+    const items: TestUser[] = [
+      { Id: 1, Name: 'Alice', Active: true },
+      { Id: 2, Name: 'Bob|Jr', Active: false },
+    ];
+
+    const bytes = codec.serializeToUtf8(items);
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    expect(codec.deserializeUtf8(bytes)).toEqual(items);
+  });
+});
+
+describe('AxonBinarySerializer (Binary v3)', () => {
+  it('should round-trip uncompressed, gzip, brotli, and zstd columnar Binary v3 frames', () => {
+    const base = new Date('2024-06-01T12:00:00.000Z');
+    const items = Array.from({ length: 100 }, (_, i) => ({
+      id: i + 1,
+      name: i % 10 === 0 ? null : `User_${i}`,
+      active: i % 2 === 0,
+      balance: Math.round((i * 13.37 + 0.5) * 100) / 100,
+      createdAt: new Date(base.getTime() + i * 60_000),
+    }));
+
+    for (const comp of ['none', 'gzip', 'brotli', 'zstd'] as const) {
+      const bytes = AxonSerializer.serializeBinary(items, 'Account', comp);
+      expect(bytes[0]).toBe(3); // AXON Binary v3 magic version byte
+      const restored = AxonSerializer.deserializeBinary<typeof items[0]>(bytes);
+      expect(restored).toHaveLength(items.length);
+      expect(restored[0]).toEqual(items[0]);
+      expect(restored[10]).toEqual(items[10]); // nullable string check
+      expect(restored[99]).toEqual(items[99]);
+    }
   });
 });

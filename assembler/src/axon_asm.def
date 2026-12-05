@@ -1,0 +1,21 @@
+LIBRARY axon_asm
+EXPORTS
+    axon_asm_detect_cpu
+    axon_asm_get_capabilities
+    axon_asm_select_tier
+    axon_asm_version
+    axon_asm_find_line_end
+    axon_asm_needs_escape
+    axon_asm_copy_if_clean
+    axon_asm_find_delim_or_special
+    axon_asm_index_row_delims
+    axon_asm_index_fields
+    axon_asm_count_rows
+    axon_asm_parse_i64
+    axon_asm_format_i64
+    axon_asm_zigzag_delta_encode_i64
+    axon_asm_zigzag_delta_decode_i64
+    axon_asm_zigzag_delta_encode_i32
+    axon_asm_zigzag_delta_decode_i32
+    axon_asm_pack_bools
+    axon_asm_unpack_bools

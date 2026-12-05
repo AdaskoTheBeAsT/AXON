@@ -421,6 +421,9 @@ internal static class ModelExtractor
             case "System.Half":
                 typeCode = 'F';
                 return nullable ? ScalarKind.NullableHalf : ScalarKind.Half;
+            case "Axon.Utf8String":
+                typeCode = 'S';
+                return nullable ? ScalarKind.NullableUtf8String : ScalarKind.Utf8String;
             case "System.Uri":
                 typeCode = 'S';
                 return ScalarKind.Uri;
