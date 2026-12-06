@@ -1,0 +1,5 @@
+<Project>
+  <!-- Import csharp/Directory.Build.props directly, skipping csharp/test/Directory.Build.props
+       so unit-test packages (xUnit, Moq, AutoFixture, Test.Sdk) are not pulled into NativeAOT builds. -->
+  <Import Project="$(MSBuildThisFileDirectory)..\..\..\Directory.Build.props" />
+</Project>
