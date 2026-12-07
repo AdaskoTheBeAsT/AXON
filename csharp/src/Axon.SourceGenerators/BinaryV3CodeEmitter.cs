@@ -615,7 +615,16 @@ internal static class BinaryV3CodeEmitter
             sb.Append(i3).Append("    result = new global::System.Collections.Generic.List<").Append(model.Fqn).AppendLine(">(rowCount);");
             sb.Append(i3).AppendLine("    global::System.Runtime.InteropServices.CollectionsMarshal.SetCount(result, rowCount);");
             sb.Append(i3).AppendLine("    var dst = global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(result);");
-            sb.Append(i3).AppendLine("    ReadBinaryV3CanonicalNoNulls(bodyMemory, bodySpan, ref src, srcLen, pos, dst);");
+            if (HasAnyPublicUtf8String(model))
+            {
+                sb.Append(i3).AppendLine("    var memOwner = global::Axon.Utf8String.ResolveMemorySource(bodyMemory, out var memBaseStart);");
+                sb.Append(i3).AppendLine("    ReadBinaryV3CanonicalNoNulls(memOwner, memBaseStart, bodySpan, ref src, srcLen, pos, dst);");
+            }
+            else
+            {
+                sb.Append(i3).AppendLine("    ReadBinaryV3CanonicalNoNulls(bodySpan, ref src, srcLen, pos, dst);");
+            }
+
             sb.Append(i3).AppendLine("    return true;");
             sb.Append(i3).AppendLine("}");
         }
@@ -648,7 +657,16 @@ internal static class BinaryV3CodeEmitter
             sb.Append(i3).AppendLine("    }");
             sb.Append(i3).AppendLine("    var rowCount = checked((int)global::Axon.AxonBinaryV3Fast.ReadVarUInt32(ref src, srcLen, ref pos));");
             sb.Append(i3).AppendLine("    if (rowCount > destination.Length) return -1;");
-            sb.Append(i3).AppendLine("    ReadBinaryV3CanonicalNoNulls(bodyMemory, bodySpan, ref src, srcLen, pos, destination.Slice(0, rowCount));");
+            if (HasAnyPublicUtf8String(model))
+            {
+                sb.Append(i3).AppendLine("    var memOwner = global::Axon.Utf8String.ResolveMemorySource(bodyMemory, out var memBaseStart);");
+                sb.Append(i3).AppendLine("    ReadBinaryV3CanonicalNoNulls(memOwner, memBaseStart, bodySpan, ref src, srcLen, pos, destination.Slice(0, rowCount));");
+            }
+            else
+            {
+                sb.Append(i3).AppendLine("    ReadBinaryV3CanonicalNoNulls(bodySpan, ref src, srcLen, pos, destination.Slice(0, rowCount));");
+            }
+
             sb.Append(i3).AppendLine("    return rowCount;");
             sb.Append(i3).AppendLine("}");
         }
@@ -658,10 +676,30 @@ internal static class BinaryV3CodeEmitter
         sb.AppendLine();
     }
 
+    private static bool HasAnyPublicUtf8String(TypeGenModel model)
+    {
+        for (var i = 0; i < model.Properties.Length; i++)
+        {
+            if (model.Properties[i].CanSetPublic && StripNullable(model.Properties[i].Kind) == ScalarKind.Utf8String)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static void EmitReadBinaryV3CanonicalNoNulls(StringBuilder sb, TypeGenModel model, string i2, string i3)
     {
+        var hasUtf8 = HasAnyPublicUtf8String(model);
         sb.Append(i2).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]");
-        sb.Append(i2).Append("private static void ReadBinaryV3CanonicalNoNulls(global::System.ReadOnlyMemory<byte> bodyMemory, global::System.ReadOnlySpan<byte> bodySpan, ref byte src, int srcLen, int pos, global::System.Span<")
+        sb.Append(i2).Append("private static void ReadBinaryV3CanonicalNoNulls(");
+        if (hasUtf8)
+        {
+            sb.Append("object? memOwner, int memBaseStart, ");
+        }
+
+        sb.Append("global::System.ReadOnlySpan<byte> bodySpan, ref byte src, int srcLen, int pos, global::System.Span<")
             .Append(model.Fqn).AppendLine("> dst)");
         sb.Append(i2).AppendLine("{");
         sb.Append(i3).AppendLine("var rowCount = dst.Length;");
@@ -676,14 +714,23 @@ internal static class BinaryV3CodeEmitter
 
         for (var i = 0; i < model.Properties.Length; i++)
         {
-            EmitReadCanonicalNoNullColumn(sb, model, model.Properties[i], fuseAlloc: i == 0 && fuseCol0, i3);
+            EmitReadCanonicalNoNullColumn(sb, model, model.Properties[i], i, fuseAlloc: i == 0 && fuseCol0, i3);
         }
 
         sb.Append(i2).AppendLine("}");
         sb.AppendLine();
+
+        for (var i = 0; i < model.Properties.Length; i++)
+        {
+            var prop = model.Properties[i];
+            if (prop.CanSetPublic && StripNullable(prop.Kind) == ScalarKind.Utf8String)
+            {
+                EmitReadCanonicalUtf8StringHelper(sb, model, prop, i, fuseAlloc: i == 0 && fuseCol0, i2, i3);
+            }
+        }
     }
 
-    private static void EmitReadCanonicalNoNullColumn(StringBuilder sb, TypeGenModel model, PropertyGenModel prop, bool fuseAlloc, string indent)
+    private static void EmitReadCanonicalNoNullColumn(StringBuilder sb, TypeGenModel model, PropertyGenModel prop, int colIndex, bool fuseAlloc, string indent)
     {
         var baseKind = StripNullable(prop.Kind);
         var assignTarget = fuseAlloc
@@ -700,7 +747,7 @@ internal static class BinaryV3CodeEmitter
                 EmitReadCanonicalBool(sb, model, prop, fuseAlloc, indent);
                 return;
             case ScalarKind.Utf8String:
-                EmitReadCanonicalUtf8String(sb, prop, assignTarget, assignEnd, indent);
+                EmitReadCanonicalUtf8String(sb, prop, colIndex, indent);
                 return;
             case ScalarKind.Int64:
                 EmitReadCanonicalInt64(sb, prop, assignTarget, assignEnd, indent);
@@ -798,7 +845,7 @@ internal static class BinaryV3CodeEmitter
         sb.Append(indent).AppendLine("}");
     }
 
-    private static void EmitReadCanonicalUtf8String(StringBuilder sb, PropertyGenModel prop, string assignTarget, string assignEnd, string indent)
+    private static void EmitReadCanonicalUtf8String(StringBuilder sb, PropertyGenModel prop, int colIndex, string indent)
     {
         if (!prop.CanSetPublic)
         {
@@ -806,27 +853,51 @@ internal static class BinaryV3CodeEmitter
             return;
         }
 
-        sb.Append(indent).AppendLine("if (!bodyMemory.IsEmpty)");
-        sb.Append(indent).AppendLine("{");
-        sb.Append(indent).AppendLine("    for (var r = 0; r < rowCount; r++)");
-        sb.Append(indent).AppendLine("    {");
-        sb.Append(indent).AppendLine("        if ((uint)pos >= (uint)srcLen) global::Axon.AxonBinaryV3Fast.ThrowUnexpectedEnd();");
-        sb.Append(indent).AppendLine("        uint b = global::System.Runtime.CompilerServices.Unsafe.Add(ref src, pos++);");
-        sb.Append(indent).AppendLine("        var byteLen = b < 0x80u ? (int)b : checked((int)global::Axon.AxonBinaryV3Fast.ReadVarUInt32Slow(b, ref src, srcLen, ref pos));");
-        sb.Append(indent).AppendLine("        var start = pos;");
-        sb.Append(indent).AppendLine("        var next = start + byteLen;");
-        sb.Append(indent).AppendLine("        if ((uint)next > (uint)srcLen || next < start) global::Axon.AxonBinaryV3Fast.ThrowUnexpectedEnd();");
-        sb.Append(indent).AppendLine("        pos = next;");
-        sb.Append(indent).Append("        ").Append(assignTarget)
-            .Append("byteLen == 0 ? global::Axon.Utf8String.Empty : new global::Axon.Utf8String(bodyMemory.Slice(start, byteLen))")
-            .AppendLine(assignEnd);
-        sb.Append(indent).AppendLine("    }");
-        sb.Append(indent).AppendLine("}");
-        sb.Append(indent).AppendLine("else");
-        sb.Append(indent).AppendLine("{");
-        sb.Append(indent).Append("    for (var r = 0; r < rowCount; r++) ").Append(assignTarget)
-            .Append("global::Axon.AxonBinaryV3Fast.ReadUtf8StringValueNoMem(ref src, srcLen, ref pos)").AppendLine(assignEnd);
-        sb.Append(indent).AppendLine("}");
+        sb.Append(indent).Append("pos = ReadBinaryV3CanonicalUtf8Col").Append(colIndex.ToString(CultureInfo.InvariantCulture))
+            .AppendLine("(memOwner, memBaseStart, ref src, srcLen, pos, ref dstRef, rowCount);");
+    }
+
+    private static void EmitReadCanonicalUtf8StringHelper(StringBuilder sb, TypeGenModel model, PropertyGenModel prop, int colIndex, bool fuseAlloc, string i2, string i3)
+    {
+        var curAssign = fuseAlloc
+            ? $"cur = new {model.Fqn} {{ {prop.ClrName} = "
+            : $"cur.{prop.ClrName} = ";
+        var curAssignEnd = fuseAlloc ? " };" : ";";
+        var noMemAssign = fuseAlloc
+            ? $"global::System.Runtime.CompilerServices.Unsafe.Add(ref dstRef, r) = new {model.Fqn} {{ {prop.ClrName} = "
+            : $"global::System.Runtime.CompilerServices.Unsafe.Add(ref dstRef, r).{prop.ClrName} = ";
+
+        sb.Append(i2).AppendLine("[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining | global::System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]")
+            .Append(i2).Append("private static int ReadBinaryV3CanonicalUtf8Col").Append(colIndex.ToString(CultureInfo.InvariantCulture))
+            .Append("(object? memOwner, int memBaseStart, ref byte src, int srcLen, int pos, ref ")
+            .Append(model.Fqn).AppendLine(" dstRef, int rowCount)")
+            .Append(i2).AppendLine("{")
+            .Append(i3).AppendLine("if (memOwner is not null)")
+            .Append(i3).AppendLine("{")
+            .Append(i3).AppendLine("    ref var cur = ref dstRef;")
+            .Append(i3).AppendLine("    ref var end = ref global::System.Runtime.CompilerServices.Unsafe.Add(ref dstRef, rowCount);")
+            .Append(i3).AppendLine("    while (global::System.Runtime.CompilerServices.Unsafe.IsAddressLessThan(ref cur, ref end))")
+            .Append(i3).AppendLine("    {")
+            .Append(i3).AppendLine("        if ((uint)pos >= (uint)srcLen) global::Axon.AxonBinaryV3Fast.ThrowUnexpectedEnd();")
+            .Append(i3).AppendLine("        uint b = global::System.Runtime.CompilerServices.Unsafe.Add(ref src, pos++);")
+            .Append(i3).AppendLine("        int byteLen;")
+            .Append(i3).AppendLine("        if (b < 0x80u) { byteLen = (int)b; }")
+            .Append(i3).AppendLine("        else { var slowPos = pos; byteLen = checked((int)global::Axon.AxonBinaryV3Fast.ReadVarUInt32Slow(b, ref src, srcLen, ref slowPos)); pos = slowPos; }")
+            .Append(i3).AppendLine("        var next = pos + byteLen;")
+            .Append(i3).AppendLine("        if ((uint)next > (uint)srcLen || next < pos) global::Axon.AxonBinaryV3Fast.ThrowUnexpectedEnd();")
+            .Append(i3).Append("        if (byteLen != 0) { ").Append(curAssign)
+            .Append("global::Axon.Utf8String.CreateFromResolvedSourceUnchecked(memOwner, unchecked(memBaseStart + pos), byteLen)").Append(curAssignEnd).AppendLine(" pos += byteLen; }")
+            .Append(i3).Append("        else { ").Append(curAssign).Append("global::Axon.Utf8String.Empty").Append(curAssignEnd).AppendLine(" }")
+            .Append(i3).AppendLine("        cur = ref global::System.Runtime.CompilerServices.Unsafe.Add(ref cur, 1);")
+            .Append(i3).AppendLine("    }")
+            .Append(i3).AppendLine("    return pos;")
+            .Append(i3).AppendLine("}")
+            .Append(i3).AppendLine("var noMemPos = pos;")
+            .Append(i3).Append("for (var r = 0; r < rowCount; r++) ").Append(noMemAssign)
+            .Append("global::Axon.AxonBinaryV3Fast.ReadUtf8StringValueNoMem(ref src, srcLen, ref noMemPos)").AppendLine(curAssignEnd)
+            .Append(i3).AppendLine("return noMemPos;")
+            .Append(i2).AppendLine("}")
+            .AppendLine();
     }
 
     private static void EmitReadCanonicalInt64(StringBuilder sb, PropertyGenModel prop, string assignTarget, string assignEnd, string indent)

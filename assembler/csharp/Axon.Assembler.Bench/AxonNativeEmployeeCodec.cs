@@ -111,37 +111,45 @@ public sealed unsafe class AxonNativeEmployeeCodec : IDisposable
         var pos = 0;
         var bodyLen = bodySpan.Length;
 
-        fixed (byte* bodyPtr = &MemoryMarshal.GetReference(bodySpan))
+        if (MemoryMarshal.TryGetArray(bodyMem, out var bodySeg) && bodySeg.Array is { } bodyArr)
         {
-            while (pos < bodyLen && rowIdx < estRows && fIdx + 7 <= totalFields)
+            var bodyBase = bodySeg.Offset;
+            fixed (byte* bodyPtr = &MemoryMarshal.GetReference(bodySpan))
             {
-                if (bodyPtr[pos] == (byte)'~')
+                while (pos < bodyLen && rowIdx < estRows && fIdx + 7 <= totalFields)
                 {
-                    break;
+                    if (bodyPtr[pos] == (byte)'~')
+                    {
+                        break;
+                    }
+
+                    var d0 = (int)offsetsPtr[fIdx + 0];
+                    var d1 = (int)offsetsPtr[fIdx + 1];
+                    var d2 = (int)offsetsPtr[fIdx + 2];
+                    var d3 = (int)offsetsPtr[fIdx + 3];
+                    var d4 = (int)offsetsPtr[fIdx + 4];
+                    var d5 = (int)offsetsPtr[fIdx + 5];
+                    var nl = (int)offsetsPtr[fIdx + 6];
+                    fIdx += 7;
+
+                    outSpan[rowIdx++] = new EmployeeUtf8Sg
+                    {
+                        Id = ParsePositiveInt32(bodyPtr + pos, d0 - pos),
+                        Name = new Utf8String(bodyArr, bodyBase + d0 + 1, d1 - d0 - 1),
+                        Email = new Utf8String(bodyArr, bodyBase + d1 + 1, d2 - d1 - 1),
+                        Department = new Utf8String(bodyArr, bodyBase + d2 + 1, d3 - d2 - 1),
+                        Salary = ParseFastDecimal(bodyPtr + d3 + 1, d4 - d3 - 1),
+                        YearsExperience = ParsePositiveInt32(bodyPtr + d4 + 1, d5 - d4 - 1),
+                        Active = bodyPtr[d5 + 1] == (byte)'1',
+                    };
+
+                    pos = nl + 1;
                 }
-
-                var d0 = (int)offsetsPtr[fIdx + 0];
-                var d1 = (int)offsetsPtr[fIdx + 1];
-                var d2 = (int)offsetsPtr[fIdx + 2];
-                var d3 = (int)offsetsPtr[fIdx + 3];
-                var d4 = (int)offsetsPtr[fIdx + 4];
-                var d5 = (int)offsetsPtr[fIdx + 5];
-                var nl = (int)offsetsPtr[fIdx + 6];
-                fIdx += 7;
-
-                outSpan[rowIdx++] = new EmployeeUtf8Sg
-                {
-                    Id = ParsePositiveInt32(bodyPtr + pos, d0 - pos),
-                    Name = new Utf8String(bodyMem.Slice(d0 + 1, d1 - d0 - 1)),
-                    Email = new Utf8String(bodyMem.Slice(d1 + 1, d2 - d1 - 1)),
-                    Department = new Utf8String(bodyMem.Slice(d2 + 1, d3 - d2 - 1)),
-                    Salary = ParseFastDecimal(bodyPtr + d3 + 1, d4 - d3 - 1),
-                    YearsExperience = ParsePositiveInt32(bodyPtr + d4 + 1, d5 - d4 - 1),
-                    Active = bodyPtr[d5 + 1] == (byte)'1',
-                };
-
-                pos = nl + 1;
             }
+        }
+        else
+        {
+            rowIdx = DeserializeV1NonArray(bodyMem, bodySpan, offsetsPtr, totalFields, outSpan);
         }
 
         if (rowIdx != estRows)
@@ -181,35 +189,43 @@ public sealed unsafe class AxonNativeEmployeeCodec : IDisposable
         var bodyLen = bodySpan.Length;
         var maxRows = destination.Length;
 
-        fixed (byte* bodyPtr = &MemoryMarshal.GetReference(bodySpan))
+        if (MemoryMarshal.TryGetArray(bodyMem, out var bodySeg) && bodySeg.Array is { } bodyArr)
         {
-            while (pos < bodyLen && rowIdx < maxRows && fIdx + 7 <= totalFields)
+            var bodyBase = bodySeg.Offset;
+            fixed (byte* bodyPtr = &MemoryMarshal.GetReference(bodySpan))
             {
-                if (bodyPtr[pos] == (byte)'~')
+                while (pos < bodyLen && rowIdx < maxRows && fIdx + 7 <= totalFields)
                 {
-                    break;
+                    if (bodyPtr[pos] == (byte)'~')
+                    {
+                        break;
+                    }
+
+                    var d0 = (int)offsetsPtr[fIdx + 0];
+                    var d1 = (int)offsetsPtr[fIdx + 1];
+                    var d2 = (int)offsetsPtr[fIdx + 2];
+                    var d3 = (int)offsetsPtr[fIdx + 3];
+                    var d4 = (int)offsetsPtr[fIdx + 4];
+                    var d5 = (int)offsetsPtr[fIdx + 5];
+                    var nl = (int)offsetsPtr[fIdx + 6];
+                    fIdx += 7;
+
+                    ref var dst = ref destination[rowIdx++];
+                    dst.Id = ParsePositiveInt32(bodyPtr + pos, d0 - pos);
+                    dst.Name = new Utf8String(bodyArr, bodyBase + d0 + 1, d1 - d0 - 1);
+                    dst.Email = new Utf8String(bodyArr, bodyBase + d1 + 1, d2 - d1 - 1);
+                    dst.Department = new Utf8String(bodyArr, bodyBase + d2 + 1, d3 - d2 - 1);
+                    dst.Salary = ParseFastDecimal(bodyPtr + d3 + 1, d4 - d3 - 1);
+                    dst.YearsExperience = ParsePositiveInt32(bodyPtr + d4 + 1, d5 - d4 - 1);
+                    dst.Active = bodyPtr[d5 + 1] == (byte)'1';
+
+                    pos = nl + 1;
                 }
-
-                var d0 = (int)offsetsPtr[fIdx + 0];
-                var d1 = (int)offsetsPtr[fIdx + 1];
-                var d2 = (int)offsetsPtr[fIdx + 2];
-                var d3 = (int)offsetsPtr[fIdx + 3];
-                var d4 = (int)offsetsPtr[fIdx + 4];
-                var d5 = (int)offsetsPtr[fIdx + 5];
-                var nl = (int)offsetsPtr[fIdx + 6];
-                fIdx += 7;
-
-                ref var dst = ref destination[rowIdx++];
-                dst.Id = ParsePositiveInt32(bodyPtr + pos, d0 - pos);
-                dst.Name = new Utf8String(bodyMem.Slice(d0 + 1, d1 - d0 - 1));
-                dst.Email = new Utf8String(bodyMem.Slice(d1 + 1, d2 - d1 - 1));
-                dst.Department = new Utf8String(bodyMem.Slice(d2 + 1, d3 - d2 - 1));
-                dst.Salary = ParseFastDecimal(bodyPtr + d3 + 1, d4 - d3 - 1);
-                dst.YearsExperience = ParsePositiveInt32(bodyPtr + d4 + 1, d5 - d4 - 1);
-                dst.Active = bodyPtr[d5 + 1] == (byte)'1';
-
-                pos = nl + 1;
             }
+        }
+        else
+        {
+            rowIdx = DeserializeV1StructsNonArray(bodyMem, bodySpan, offsetsPtr, totalFields, destination);
         }
 
         return rowIdx;
@@ -316,34 +332,68 @@ public sealed unsafe class AxonNativeEmployeeCodec : IDisposable
         CollectionsMarshal.SetCount(result, rowCount);
         var outSpan = CollectionsMarshal.AsSpan(result);
 
+        var hasDataArr = MemoryMarshal.TryGetArray(data, out var dataSeg) && dataSeg.Array is not null;
+        var dataArr = dataSeg.Array;
+        var dataBase = dataSeg.Offset;
+
         fixed (byte* basePtr = &MemoryMarshal.GetReference(span))
         {
-            // Col 1: Name + allocate EmployeeUtf8Sg instances
-            for (var i = 0; i < rowCount; i++)
+            if (hasDataArr)
             {
-                var slen = ReadVarUInt32Fast(basePtr, ref pos);
-                outSpan[i] = new EmployeeUtf8Sg
+                // Col 1: Name + allocate EmployeeUtf8Sg instances
+                for (var i = 0; i < rowCount; i++)
                 {
-                    Id = ids[i],
-                    Name = new Utf8String(data.Slice(pos, slen)),
-                };
-                pos += slen;
-            }
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    outSpan[i] = new EmployeeUtf8Sg
+                    {
+                        Id = ids[i],
+                        Name = new Utf8String(dataArr!, dataBase + pos, slen),
+                    };
+                    pos += slen;
+                }
 
-            // Col 2: Email
-            for (var i = 0; i < rowCount; i++)
-            {
-                var slen = ReadVarUInt32Fast(basePtr, ref pos);
-                outSpan[i].Email = new Utf8String(data.Slice(pos, slen));
-                pos += slen;
-            }
+                // Col 2: Email
+                for (var i = 0; i < rowCount; i++)
+                {
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    outSpan[i].Email = new Utf8String(dataArr!, dataBase + pos, slen);
+                    pos += slen;
+                }
 
-            // Col 3: Department
-            for (var i = 0; i < rowCount; i++)
+                // Col 3: Department
+                for (var i = 0; i < rowCount; i++)
+                {
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    outSpan[i].Department = new Utf8String(dataArr!, dataBase + pos, slen);
+                    pos += slen;
+                }
+            }
+            else
             {
-                var slen = ReadVarUInt32Fast(basePtr, ref pos);
-                outSpan[i].Department = new Utf8String(data.Slice(pos, slen));
-                pos += slen;
+                for (var i = 0; i < rowCount; i++)
+                {
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    outSpan[i] = new EmployeeUtf8Sg
+                    {
+                        Id = ids[i],
+                        Name = new Utf8String(data.Slice(pos, slen)),
+                    };
+                    pos += slen;
+                }
+
+                for (var i = 0; i < rowCount; i++)
+                {
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    outSpan[i].Email = new Utf8String(data.Slice(pos, slen));
+                    pos += slen;
+                }
+
+                for (var i = 0; i < rowCount; i++)
+                {
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    outSpan[i].Department = new Utf8String(data.Slice(pos, slen));
+                    pos += slen;
+                }
             }
 
             // Col 4: Salary (16B LE direct struct reconstruction)
@@ -394,28 +444,59 @@ public sealed unsafe class AxonNativeEmployeeCodec : IDisposable
 
         pos += _native.DecodeDeltaVarInt32(span[pos..], ids);
 
+        var hasDataArr = MemoryMarshal.TryGetArray(data, out var dataSeg) && dataSeg.Array is not null;
+        var dataArr = dataSeg.Array;
+        var dataBase = dataSeg.Offset;
+
         fixed (byte* basePtr = &MemoryMarshal.GetReference(span))
         {
-            for (var i = 0; i < rowCount; i++)
+            if (hasDataArr)
             {
-                var slen = ReadVarUInt32Fast(basePtr, ref pos);
-                destination[i].Id = ids[i];
-                destination[i].Name = new Utf8String(data.Slice(pos, slen));
-                pos += slen;
-            }
+                for (var i = 0; i < rowCount; i++)
+                {
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    destination[i].Id = ids[i];
+                    destination[i].Name = new Utf8String(dataArr!, dataBase + pos, slen);
+                    pos += slen;
+                }
 
-            for (var i = 0; i < rowCount; i++)
-            {
-                var slen = ReadVarUInt32Fast(basePtr, ref pos);
-                destination[i].Email = new Utf8String(data.Slice(pos, slen));
-                pos += slen;
-            }
+                for (var i = 0; i < rowCount; i++)
+                {
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    destination[i].Email = new Utf8String(dataArr!, dataBase + pos, slen);
+                    pos += slen;
+                }
 
-            for (var i = 0; i < rowCount; i++)
+                for (var i = 0; i < rowCount; i++)
+                {
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    destination[i].Department = new Utf8String(dataArr!, dataBase + pos, slen);
+                    pos += slen;
+                }
+            }
+            else
             {
-                var slen = ReadVarUInt32Fast(basePtr, ref pos);
-                destination[i].Department = new Utf8String(data.Slice(pos, slen));
-                pos += slen;
+                for (var i = 0; i < rowCount; i++)
+                {
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    destination[i].Id = ids[i];
+                    destination[i].Name = new Utf8String(data.Slice(pos, slen));
+                    pos += slen;
+                }
+
+                for (var i = 0; i < rowCount; i++)
+                {
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    destination[i].Email = new Utf8String(data.Slice(pos, slen));
+                    pos += slen;
+                }
+
+                for (var i = 0; i < rowCount; i++)
+                {
+                    var slen = ReadVarUInt32Fast(basePtr, ref pos);
+                    destination[i].Department = new Utf8String(data.Slice(pos, slen));
+                    pos += slen;
+                }
             }
 
             for (var i = 0; i < rowCount; i++)
@@ -555,6 +636,90 @@ public sealed unsafe class AxonNativeEmployeeCodec : IDisposable
 
         System.Buffers.Text.Utf8Formatter.TryFormat(value, dst, out var written);
         return written;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int DeserializeV1NonArray(ReadOnlyMemory<byte> bodyMem, ReadOnlySpan<byte> bodySpan, uint* offsetsPtr, int totalFields, Span<EmployeeUtf8Sg> outSpan)
+    {
+        var rowIdx = 0;
+        var fIdx = 0;
+        var pos = 0;
+        var bodyLen = bodySpan.Length;
+        fixed (byte* bodyPtr = &MemoryMarshal.GetReference(bodySpan))
+        {
+            while (pos < bodyLen && rowIdx < outSpan.Length && fIdx + 7 <= totalFields)
+            {
+                if (bodyPtr[pos] == (byte)'~')
+                {
+                    break;
+                }
+
+                var d0 = (int)offsetsPtr[fIdx + 0];
+                var d1 = (int)offsetsPtr[fIdx + 1];
+                var d2 = (int)offsetsPtr[fIdx + 2];
+                var d3 = (int)offsetsPtr[fIdx + 3];
+                var d4 = (int)offsetsPtr[fIdx + 4];
+                var d5 = (int)offsetsPtr[fIdx + 5];
+                var nl = (int)offsetsPtr[fIdx + 6];
+                fIdx += 7;
+
+                outSpan[rowIdx++] = new EmployeeUtf8Sg
+                {
+                    Id = ParsePositiveInt32(bodyPtr + pos, d0 - pos),
+                    Name = new Utf8String(bodyMem.Slice(d0 + 1, d1 - d0 - 1)),
+                    Email = new Utf8String(bodyMem.Slice(d1 + 1, d2 - d1 - 1)),
+                    Department = new Utf8String(bodyMem.Slice(d2 + 1, d3 - d2 - 1)),
+                    Salary = ParseFastDecimal(bodyPtr + d3 + 1, d4 - d3 - 1),
+                    YearsExperience = ParsePositiveInt32(bodyPtr + d4 + 1, d5 - d4 - 1),
+                    Active = bodyPtr[d5 + 1] == (byte)'1',
+                };
+
+                pos = nl + 1;
+            }
+        }
+
+        return rowIdx;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int DeserializeV1StructsNonArray(ReadOnlyMemory<byte> bodyMem, ReadOnlySpan<byte> bodySpan, uint* offsetsPtr, int totalFields, Span<EmployeeUtf8Struct> destination)
+    {
+        var rowIdx = 0;
+        var fIdx = 0;
+        var pos = 0;
+        var bodyLen = bodySpan.Length;
+        fixed (byte* bodyPtr = &MemoryMarshal.GetReference(bodySpan))
+        {
+            while (pos < bodyLen && rowIdx < destination.Length && fIdx + 7 <= totalFields)
+            {
+                if (bodyPtr[pos] == (byte)'~')
+                {
+                    break;
+                }
+
+                var d0 = (int)offsetsPtr[fIdx + 0];
+                var d1 = (int)offsetsPtr[fIdx + 1];
+                var d2 = (int)offsetsPtr[fIdx + 2];
+                var d3 = (int)offsetsPtr[fIdx + 3];
+                var d4 = (int)offsetsPtr[fIdx + 4];
+                var d5 = (int)offsetsPtr[fIdx + 5];
+                var nl = (int)offsetsPtr[fIdx + 6];
+                fIdx += 7;
+
+                ref var dst = ref destination[rowIdx++];
+                dst.Id = ParsePositiveInt32(bodyPtr + pos, d0 - pos);
+                dst.Name = new Utf8String(bodyMem.Slice(d0 + 1, d1 - d0 - 1));
+                dst.Email = new Utf8String(bodyMem.Slice(d1 + 1, d2 - d1 - 1));
+                dst.Department = new Utf8String(bodyMem.Slice(d2 + 1, d3 - d2 - 1));
+                dst.Salary = ParseFastDecimal(bodyPtr + d3 + 1, d4 - d3 - 1);
+                dst.YearsExperience = ParsePositiveInt32(bodyPtr + d4 + 1, d5 - d4 - 1);
+                dst.Active = bodyPtr[d5 + 1] == (byte)'1';
+
+                pos = nl + 1;
+            }
+        }
+
+        return rowIdx;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -710,7 +710,7 @@ public static class AxonBinaryV3Fast
         return new Utf8String(memory.Slice(start, byteLen));
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining)]
     public static Utf8String ReadUtf8StringValueNoMem(ref byte src, int srcLen, ref int pos)
     {
         if ((uint)pos >= (uint)srcLen)

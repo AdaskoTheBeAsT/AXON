@@ -256,6 +256,114 @@ public partial class AxonUtf8StringTests
         strFromBin.Should().BeEquivalentTo(strModels);
     }
 
+    [Fact]
+    public void Utf8String_ArraySliceConstructor_ZeroCopyEmptyAndBoundsValidation()
+    {
+        var buf = "___Alice Smith___"u8.ToArray();
+
+        var slice = new Utf8String(buf, 3, 11);
+        slice.ByteLength.Should().Be(11);
+        slice.IsEmpty.Should().BeFalse();
+        slice.Equals("Alice Smith"u8).Should().BeTrue();
+        slice.Memory.Span.SequenceEqual("Alice Smith"u8).Should().BeTrue();
+        Utf8String.FromUtf8(buf, 3, 11).Should().Be(slice);
+
+        var owned = slice.ToOwned();
+        buf[3] = (byte)'Z';
+        slice.Equals("Zlice Smith"u8).Should().BeTrue();
+        owned.Equals("Alice Smith"u8).Should().BeTrue();
+
+        var full = new Utf8String(buf, 0, buf.Length);
+        full.ByteLength.Should().Be(buf.Length);
+        full.ToOwned().Equals(full).Should().BeTrue();
+
+        var emptySlice = new Utf8String(buf, buf.Length, 0);
+        emptySlice.IsEmpty.Should().BeTrue();
+        emptySlice.ByteLength.Should().Be(0);
+        emptySlice.Span.IsEmpty.Should().BeTrue();
+        emptySlice.Memory.IsEmpty.Should().BeTrue();
+
+        var nullEmpty = new Utf8String((byte[]?)null, 0, 0);
+        nullEmpty.IsEmpty.Should().BeTrue();
+        nullEmpty.ByteLength.Should().Be(0);
+
+        Action nullBadStart = () => _ = new Utf8String((byte[]?)null, 1, 0);
+        nullBadStart.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("start");
+
+        Action nullBadLen = () => _ = new Utf8String((byte[]?)null, 0, 1);
+        nullBadLen.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("length");
+
+        Action negStart = () => _ = new Utf8String(buf, -1, 1);
+        negStart.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("start");
+
+        Action negLen = () => _ = new Utf8String(buf, 0, -1);
+        negLen.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("length");
+
+        Action pastEndStart = () => _ = new Utf8String(buf, buf.Length + 1, 0);
+        pastEndStart.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("start");
+
+        Action pastEndLen = () => _ = new Utf8String(buf, 10, buf.Length - 9);
+        pastEndLen.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("length");
+
+        Action overflowRange = () => _ = new Utf8String(buf, int.MaxValue, 1);
+        overflowRange.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("start");
+    }
+
+    [Fact]
+    public void Utf8String_MemoryManagerAndSlicedArrayBacking_ZeroCopyAndToOwnedWork()
+    {
+        var padded = "___Alice Smith___"u8.ToArray();
+        var slicedArr = new Utf8String(padded.AsMemory(3, 11));
+        slicedArr.ByteLength.Should().Be(11);
+        slicedArr.IsEmpty.Should().BeFalse();
+        slicedArr.Equals("Alice Smith"u8).Should().BeTrue();
+        slicedArr.Memory.Span.SequenceEqual("Alice Smith"u8).Should().BeTrue();
+        var detachedFromSlice = slicedArr.ToOwned();
+        padded[3] = (byte)'X';
+        slicedArr.Equals("Xlice Smith"u8).Should().BeTrue();
+        detachedFromSlice.Equals("Alice Smith"u8).Should().BeTrue();
+
+        var items = new List<SgUtf8Employee>
+        {
+            new() { Id = 1, Name = Utf8String.FromString("Alice Smith"), Department = Utf8String.FromString("Engineering"), Nickname = Utf8String.FromString("Al"), Salary = 123456.78m, Active = true },
+            new() { Id = 2, Name = Utf8String.FromString("Bob Jones"), Department = Utf8String.FromString("Finance"), Nickname = null, Salary = 98765.43m, Active = false },
+        };
+
+        var v1Payload = AxonSerializer.SerializeToUtf8Bytes(items, SgUtf8Employee.AxonTypeInfo);
+        var v1Padded = new byte[v1Payload.Length + 16];
+        v1Payload.CopyTo(v1Padded, 9);
+        using var v1Mgr = new ArrayBackedMemoryManager(v1Padded);
+        var v1Mem = ((ReadOnlyMemory<byte>)v1Mgr.Memory).Slice(9, v1Payload.Length);
+
+        var directMgrStr = new Utf8String(v1Mem.Slice(1, 5));
+        directMgrStr.Span.SequenceEqual(v1Payload.AsSpan(1, 5)).Should().BeTrue();
+        directMgrStr.Memory.Span.SequenceEqual(v1Payload.AsSpan(1, 5)).Should().BeTrue();
+
+        var restoredV1 = AxonSerializer.Deserialize(v1Mem, SgUtf8Employee.AxonTypeInfo, new AxonSerializerOptions { Strict = true });
+        restoredV1.Should().BeEquivalentTo(items);
+        var ownedMgrName = restoredV1[0].Name.ToOwned();
+        var idxV1 = v1Padded.AsSpan().IndexOf("Alice Smith"u8);
+        idxV1.Should().BeGreaterThan(0);
+        v1Padded[idxV1] = (byte)'Q';
+        restoredV1[0].Name.Equals("Qlice Smith"u8).Should().BeTrue();
+        ownedMgrName.Equals("Alice Smith"u8).Should().BeTrue();
+
+        var binPayload = AxonBinarySerializer.SerializeBinary(items);
+        var binPadded = new byte[binPayload.Length + 16];
+        binPayload.CopyTo(binPadded, 7);
+        using var binMgr = new ArrayBackedMemoryManager(binPadded);
+        var binMem = ((ReadOnlyMemory<byte>)binMgr.Memory).Slice(7, binPayload.Length);
+
+        var restoredBin = AxonBinarySerializer.DeserializeBinary(binMem, SgUtf8Employee.AxonTypeInfo);
+        restoredBin.Should().BeEquivalentTo(items);
+        var ownedBinName = restoredBin[0].Name.ToOwned();
+        var idxBin = binPadded.AsSpan().IndexOf("Alice Smith"u8);
+        idxBin.Should().BeGreaterThan(0);
+        binPadded[idxBin] = (byte)'M';
+        restoredBin[0].Name.Equals("Mlice Smith"u8).Should().BeTrue();
+        ownedBinName.Equals("Alice Smith"u8).Should().BeTrue();
+    }
+
     private static List<SgUtf8Employee> CreateEdgeCaseEmployees() =>
     [
         new()
@@ -334,6 +442,27 @@ public partial class AxonUtf8StringTests
         public decimal Salary { get; set; }
 
         public bool Active { get; set; }
+    }
+
+    private sealed class ArrayBackedMemoryManager : MemoryManager<byte>
+    {
+        private readonly byte[] _data;
+
+        public ArrayBackedMemoryManager(byte[] data) => _data = data;
+
+        public override Span<byte> GetSpan() => _data;
+
+        public override MemoryHandle Pin(int elementIndex = 0) => default;
+
+        public override void Unpin()
+        {
+        }
+
+#pragma warning disable IDISP010 // MemoryManager<T>.Dispose(bool) is abstract
+        protected override void Dispose(bool disposing)
+        {
+        }
+#pragma warning restore IDISP010
     }
 
     private sealed class ByteMemorySegment : ReadOnlySequenceSegment<byte>

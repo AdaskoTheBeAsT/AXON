@@ -639,7 +639,8 @@ internal static class Utf8CodeEmitter
         sb.Append(i3).AppendLine("var written = 0;");
         if (hasUtf8)
         {
-            sb.Append(i3).AppendLine("var hasMem = !memory.IsEmpty;");
+            sb.Append(i3).AppendLine("var memOwner = global::Axon.Utf8String.ResolveMemorySource(memory, out var resolvedMemBase);");
+            sb.Append(i3).AppendLine("var memBaseStart = resolvedMemBase;");
         }
 
         sb.Append(i3).AppendLine("ref var inputRef = ref global::System.Runtime.InteropServices.MemoryMarshal.GetReference(input);");
@@ -667,9 +668,10 @@ internal static class Utf8CodeEmitter
         sb.Append(indent).AppendLine("    var fellBack = false;");
         if (hasUtf8)
         {
-            sb.Append(indent).AppendLine("    if (hasMem)");
+            sb.Append(indent).AppendLine("    if (memOwner is not null)");
             sb.Append(indent).AppendLine("    {");
             sb.Append(indent).AppendLine("        var batchMem = memory.Slice(batchBase);");
+            sb.Append(indent).AppendLine("        var batchOwnerBase = unchecked(memBaseStart + batchBase);");
             EmitTapeRowLoop(sb, model, indent + "        ", cols, inlineMemUtf8: true);
             sb.Append(indent).AppendLine("    }");
             sb.Append(indent).AppendLine("    else");
@@ -802,8 +804,8 @@ internal static class Utf8CodeEmitter
                     .Append("; var ").Append(lVar).Append(" = ").Append(lenExpr).AppendLine(";");
                 sb.Append(iRow).Append("if (").Append(lVar).Append(" == 1 && global::System.Runtime.CompilerServices.Unsafe.Add(ref src, ")
                     .Append(sVar).AppendLine(") == (byte)'_') { fellBack = true; break; }");
-                sb.Append(iRow).Append("slot.").Append(prop.ClrName).Append(" = ").Append(lVar)
-                    .Append(" == 0 ? default : new global::Axon.Utf8String(batchMem.Slice(").Append(sVar).Append(", ").Append(lVar).AppendLine("));");
+                sb.Append(iRow).Append("slot.").Append(prop.ClrName)
+                    .Append(" = global::Axon.Utf8String.CreateFromResolvedSourceUnchecked(memOwner, unchecked(batchOwnerBase + ").Append(sVar).Append("), ").Append(lVar).AppendLine(");");
                 continue;
             }
 
@@ -841,8 +843,8 @@ internal static class Utf8CodeEmitter
                     .Append("; var ").Append(lVar).Append(" = ").Append(lenExpr).AppendLine(";");
                 sb.Append(iRow).Append("if (").Append(lVar).Append(" == 1 && global::System.Runtime.CompilerServices.Unsafe.Add(ref src, ")
                     .Append(sVar).AppendLine(") == (byte)'_') { fellBack = true; break; }");
-                sb.Append(iRow).Append("var ").Append(vName).Append(" = ").Append(lVar)
-                    .Append(" == 0 ? default : new global::Axon.Utf8String(batchMem.Slice(").Append(sVar).Append(", ").Append(lVar).AppendLine("));");
+                sb.Append(iRow).Append("var ").Append(vName)
+                    .Append(" = global::Axon.Utf8String.CreateFromResolvedSourceUnchecked(memOwner, unchecked(batchOwnerBase + ").Append(sVar).Append("), ").Append(lVar).AppendLine(");");
                 continue;
             }
 
