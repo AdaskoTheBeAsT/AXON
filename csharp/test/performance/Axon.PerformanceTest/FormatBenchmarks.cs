@@ -1,3 +1,4 @@
+using System.Runtime;
 using System.Text.Json;
 using Axon;
 using BenchmarkDotNet.Attributes;
@@ -20,6 +21,7 @@ public sealed class PerfBenchmarkConfig : ManualConfig
         AddJob(Job.ShortRun
             .WithWarmupCount(3)
             .WithIterationCount(8)
+            .WithGcServer(GCSettings.IsServerGC)
             .WithId("ShortRun"));
 
         SummaryStyle = SummaryStyle.Default.WithRatioStyle(RatioStyle.Trend);

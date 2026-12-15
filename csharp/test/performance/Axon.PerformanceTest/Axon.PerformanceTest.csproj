@@ -8,6 +8,8 @@
         <LangVersion>15.0</LangVersion>
         <StartupObject>Axon.Performance.Program</StartupObject>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <ServerGarbageCollection>true</ServerGarbageCollection>
+        <TieredPGO>true</TieredPGO>
         <!-- Disable analyzers for benchmark project -->
         <NoWarn>$(NoWarn);SA1402;SA1201;SA1202;SA1512;SA1122;SA1129;SA1600;SA1601;SA1602;SA1633;SA1636;SA1649;MA0006;MA0008;MA0016;MA0048;MA0051;MA0074;CC0001;CC0031;CC0097;CC0120;S1144;S1481;S3358;S4487;CS0219;SEC0115;SEC0117;CS8618;IL2026;IL3050</NoWarn>
         <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>

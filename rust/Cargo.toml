@@ -16,6 +16,7 @@ derive = ["dep:axon-derive"]
 zstd = ["dep:zstd"]
 gzip = ["dep:flate2"]
 serde = ["dep:serde"]
+mimalloc = []
 
 [dependencies]
 axon-derive = { path = "axon-derive", optional = true }
@@ -29,6 +30,7 @@ zstd = { version = "0.13", optional = true }
 
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }
+mimalloc = { version = "0.1", default-features = false }
 csv = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

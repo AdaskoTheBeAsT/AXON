@@ -9,6 +9,10 @@ use axon_parser::{
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 // ============================================================================
 // Benchmark Dataset 1: Employee (7 cols, 1,000 rows — matches C# Employee)
 // ============================================================================

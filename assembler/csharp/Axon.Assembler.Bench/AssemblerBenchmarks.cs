@@ -1,3 +1,4 @@
+using System.Runtime;
 using Axon;
 using Axon.Native;
 using BenchmarkDotNet.Attributes;
@@ -15,6 +16,7 @@ public sealed class AssemblerBenchConfig : ManualConfig
         AddJob(Job.ShortRun
             .WithWarmupCount(3)
             .WithIterationCount(8)
+            .WithGcServer(GCSettings.IsServerGC)
             .WithId("ShortRun"));
 
         SummaryStyle = SummaryStyle.Default.WithRatioStyle(RatioStyle.Trend);

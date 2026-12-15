@@ -359,7 +359,8 @@ Every AXON implementation (all 11 runtimes/targets) and every available TOON lib
 | **C# (`.NET 11`)** | `Toon.DotNet 4.1.1` (TOON) | `.NET 11.0` | 1,650.27 µs | 4,458.20 µs | — | — | — | — |
 | **C# (`.NET 11`)** | `Toon.Format 1.0.0` (TOON, Official) | `.NET 11.0` | 1,934.57 µs | 1,213.54 µs | — | — | — | — |
 | **Rust** | **AXON Rust** (zero-copy `&str`) | `rustc 1.100.1` (`lto=fat`), AVX2, reuse buf | **13.89 µs** | **26.57 µs** | — | — | **19.67 µs** | **13.18 µs** |
-| **Rust** | **AXON Rust** (owned `String`) | `rustc 1.100.1` (`lto=fat`), AVX2, alloc | 15.43 µs | 112.92 µs | 259.13 µs | 213.07 µs | 19.67 µs | 94.65 µs |
+| **Rust** | **AXON Rust** (owned `String`, `mimalloc`) | `rustc 1.100.1` (`lto=fat`), `--features mimalloc` | 15.43 µs | **49.46 µs** | 259.13 µs | 213.07 µs | 19.67 µs | **36.16 µs** |
+| **Rust** | **AXON Rust** (owned `String`, sys alloc) | `rustc 1.100.1` (`lto=fat`), Windows `HeapAlloc` | 15.43 µs | 112.92 µs | 259.13 µs | 213.07 µs | 19.67 µs | 94.65 µs |
 | **Rust** | `serde_toon_format 0.2.0` (TOON) | `rustc 1.100.1` (`lto=fat`), serde | 966.72 µs | 280.77 µs | — | — | — | — |
 | **Rust** | `toon-format 0.7.0` (TOON, Official) | `rustc 1.100.1` (`lto=fat`), `serde_json::Value` | 2,413.80 µs | 1,243.50 µs | — | — | — | — |
 | **C11** | **AXON C11** | MSVC `14.52 /O2`, bump arena + flat cells | **115.72 µs** | **302.73 µs** | **152.99 µs** | 277.20 µs | **44.32 µs** | **98.57 µs** |
@@ -387,7 +388,7 @@ Every AXON implementation (all 11 runtimes/targets) and every available TOON lib
 - **Every language beats its pure-language TOON peers:** AXON is faster on both serialize and parse than every TOON library written in the same language (C#: **6.2x–99x** ser / **10.0x–257x** parse vs `.NET` TOON; Rust: **69.6x–173.8x** ser / **21.3x–94.4x** parse; TypeScript: **8.8x** ser / **19.6x** parse; C11: **3.36x** ser / **1.68x–3.05x** parse; C++20: **3.15x** ser / **1.84x** parse; Java: **1.37x–5.06x** ser / **1.68x–8.27x** parse; Go: **3.84x–10.08x** ser / **3.79x–4.25x** parse; pure Python: **2.43x** ser / **5.47x** parse vs official `toon-format 1.2.0`).
 - **† Native-extension Python TOON libraries:** `toons 0.9.0` (compiled Rust/PyO3) and `ctoon 0.9.0` (compiled C99) execute native machine code behind Python bindings, so they outperform pure-Python `AXON Python` just as CPython's C `_json` stdlib module does (`638.54 µs` dumps / `595.42 µs` loads). Pure Python vs pure Python, `AXON Python` beats official `toon-format 1.2.0` by **2.43x** on serialize and **5.47x** on parse (**5.13x** / **6.16x** with Binary v3).
 - **Schema & API differences across suites:** All suites benchmark 1,000 Employee rows × 7 columns, and each language's TOON harness uses the exact same 1,000-row dataset as that language's AXON benchmark. Across language groups, exact column types vary slightly by existing repo fixture: C#, C# + ASM, Rust, C++20, Java, and Assembly use `(id, name, email, department, salary:D, yearsExperience:I, active:B)` (~64 KB AXON v1 / ~69 KB TOON); TypeScript uses its 7-column `axon.perf.spec.ts` fixture (69,520 B AXON v1 / 76,989 B TOON); C11, Go, Free Pascal, and Python use `(id, name, email, department, salary:F, active:B, joined:T)` (89,875 B AXON v1 / 97,058–97,059 B TOON).
-- **Benchmark harness details:** C# `Utf8String` & C# + ASM rows come from `Axon.Assembler.Bench` (BenchmarkDotNet `0.16.0-preview.2`, `.NET 11.0.0`, `ShortRun`); C# `string` & `.NET` TOON rows come from `Axon.PerformanceTest` (same host/SDK/BDN version; in `Utf8AndWireBenchmarks`, `Utf8String` class measures `19.94 µs` v1 ser / `32.99 µs` v1 deser / `13.42 µs` BinV3 alloc enc / `20.83 µs` BinV3 dec / `423.32 µs` v2 ser / `129.01 µs` v2 deser). Rust uses Criterion (100 samples); TypeScript uses `tinybench` (Vitest 4); Go reports medians of `go test -bench -count=3`; Python reports medians of 7 × 100 in-memory ops ([Python benchmark source](./python/README.md#test-and-benchmark)); Free Pascal was compiled with 32-bit `i386-win32` FPC `3.2.2 -O3`.
+- **Benchmark harness & GC details:** All C# benchmark projects (`Axon.PerformanceTest`, `Axon.Assembler.Bench`, `Axon.AotBenchmark`) now default to **Server GC** (`<ServerGarbageCollection>true</ServerGarbageCollection>` + explicit `WithGcServer(GCSettings.IsServerGC)`). Note that the earlier `Axon.PerformanceTest` C# `string` & `.NET` TOON single-threaded rows were originally collected under Workstation GC before unifying Server GC everywhere; re-checking `Utf8AndWireBenchmarks` on `.NET 11.0.1` shows single-threaded short-lived means are within ~5% (`67.59 µs` Server vs `63.21 µs` Workstation on BinV3 `string`; `109.51 µs` vs `104.37 µs` on v1 `string`), while **multi-threaded Gen1/Gen2 retention** diverges by **4x–10x** (see the dedicated GC Retention & Tail Latency section below). Rust uses Criterion (100 samples; `mimalloc` row measured with `--features mimalloc`); TypeScript uses `tinybench` (Vitest 4); Go reports medians of `go test -bench -count=3`; Python reports medians of 7 × 100 in-memory ops ([Python benchmark source](./python/README.md#test-and-benchmark)); Free Pascal was compiled with 32-bit `i386-win32` FPC `3.2.2 -O3`.
 
 ### ⚙️ Universal x86-64 Assembly (`/assembler`) & C# Native Interop (`Axon.Native`) — Windows vs Linux
 
@@ -544,7 +545,62 @@ Measured on the exact same machine (Intel Core i9-13980HX, Windows 11 x64, `.NET
 | DESER: `Toon.Format 1.0.0` (Official) | 1,869.56 μs | 4.99x slower | 3.45x slower | 4,943.6 KB |
 | DESER: `Toon.DotNet 4.1.1` | 6,181.37 μs | 16.49x slower | 11.42x slower | 11,740.7 KB |
 
-> **Closing the gap to Rust:** With `Axon.Utf8String`, fast `u64` mantissa decimals (UTF-16 & UTF-8), single-pass AVX2 offset-tape parsing, SWAR 8-byte string validation, and SourceGen Binary v3, managed C# on `.NET 11` reaches **13.42 μs** Binary v3 serialization (**1.47x faster than Rust Binary v3** `19.67 μs` and **7.66x faster than `System.Text.Json`**; **9.41 μs** with `Span<struct>` buffer reuse), **19.94 μs** UTF-8 serialization (**0 B allocated**, **5.15x faster than STJ**), and **20.83–32.99 μs** zero-copy deserialization (**7.73x–12.25x faster than STJ** and **3.42x–4.54x faster than owned Rust `String`**).
+> **Closing the gap to Rust:** With `Axon.Utf8String`, fast `u64` mantissa decimals (UTF-16 & UTF-8), single-pass AVX2 offset-tape parsing, SWAR 8-byte string validation, and SourceGen Binary v3, managed C# on `.NET 11` reaches **13.42 μs** Binary v3 serialization (**1.47x faster than Rust Binary v3** `19.67 μs` and **7.66x faster than `System.Text.Json`**; **9.41 μs** with `Span<struct>` buffer reuse), **19.94 μs** UTF-8 serialization (**0 B allocated**, **5.15x faster than STJ**), and **20.83–32.99 μs** zero-copy deserialization (**7.73x–12.25x faster than STJ**). On **owned `string` / `String`** deserialization, note that the single-threaded table above measures short-lived Gen0 allocations in C# against Windows default `HeapAlloc` in Rust; switching Rust to `--features mimalloc` drops Rust owned `String` deserialization from `95.39 µs` to **`36.16 µs`** (Binary v3) and from `120.72 µs` to **`49.46 µs`** (v1).
+
+#### GC Retention & Tail Latency Under Load (Server GC vs Workstation GC vs Rust)
+
+*Special thanks to **Alexsander Stermer** for challenging the single-threaded owned-string numbers and suggesting we verify Gen1/Gen2 promotion, Server vs Workstation GC, and tail latency under concurrent load.*
+
+Single-threaded microbenchmarks drop every deserialized batch immediately in Gen0, hiding Gen1/Gen2 promotion costs, stop-the-world GC pauses, and Windows allocator differences. To test long-lived retention and tail latency directly, both C# (`Axon.PerformanceTest --gc-load`) and Rust (`cargo run --release --example retention_load`, with and without `--features mimalloc`) run **8 concurrent threads** on the same 16 logical P-core threads (`0xFFFF` inherited before CLR startup, 1,000 Employees/op, 1.2 s warmup + 2.5 s window):
+
+- **Mode A (Ephemeral, `retain = 0`):** short-lived parse and discard.
+- **Mode B (Retained Ring Buffer, `retain = 256/thread` = `2,048` live batches = `2,048,000` live Employees):** forces decoded batches out of Gen0 into Gen1/Gen2 (~475–2,700 MB live heap).
+
+##### Binary v3 Decode — Mode A (Short-Lived, 8 Threads, 1,000 Employees/op)
+
+| Runtime / GC / Allocator | Mode | Throughput | Mean | p50 | p99 | p99.9 | Max | GC% |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **C# `.NET 11` Server GC (`DATAS=On`, default)** | `Utf8String` struct (`Span`, `0 B`) | **544,576 ops/s** | **14.6 µs** | **13.5 µs** | **26.5 µs** | **37.0 µs** | 8.71 ms | **0.0%** |
+| **Rust `1.100.1` (`mimalloc`)** | borrowed `&str` (zero-copy) | **533,146 ops/s** | **14.9 µs** | **14.0 µs** | **28.0 µs** | **38.0 µs** | 10.62 ms | — |
+| **Rust `1.100.1` (`mimalloc`)** | **owned `String`** | **203,050 ops/s** | **39.3 µs** | **37.0 µs** | **62.0 µs** | **90.5 µs** | 8.92 ms | — |
+| **C# `.NET 11` Server GC (`DATAS=Off`)** | owned `string` (SG) | 89,428 ops/s | 89.4 µs | 75.5 µs | 195.0 µs | 923.0 µs | 15.03 ms | 4.6% |
+| **C# `.NET 11` Server GC (`DATAS=On`, default)** | owned `string` (SG) | 72,969 ops/s | 109.3 µs | 64.0 µs | 793.0 µs | 1.59 ms | 17.46 ms | 28.9% |
+| **C# `.NET 11` Workstation GC** | owned `string` (SG) | 66,138 ops/s | 117.8 µs | 64.0 µs | 709.0 µs | 1.16 ms | 15.07 ms | 39.8% |
+| **Rust `1.100.1` (Windows `HeapAlloc`)** | owned `String` | 51,064 ops/s | 156.6 µs | 150.0 µs | 235.0 µs | 364.5 µs | 6.76 ms | — |
+
+##### Binary v3 Decode — Mode B (Retained 2,048 Live Batches = 2.05M Live Rows, 8 Threads)
+
+| Runtime / GC / Allocator | Mode (Heap Objects / 1K Rows) | Throughput | Mean | p50 | p99 | p99.9 | Max | GC% |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| **C# `.NET 11` Server GC (`DATAS=Off`)** | `Utf8String` struct `arr+buf` (2 objs) | **152,520 ops/s** | **48.2 µs** | **36.0 µs** | **76.5 µs** | **165.0 µs** | 53.55 ms | 26.6% |
+| **Rust `1.100.1` (`mimalloc`)** | **owned `String`** (3,001 allocs) | **99,708 ops/s** | **80.1 µs** | **73.0 µs** | **176.5 µs** | **295.0 µs** | **15.07 ms** | — |
+| **C# `.NET 11` Server GC (`DATAS=On`, default)** | `Utf8String` struct `arr+buf` (2 objs) | 63,728 ops/s | 120.8 µs | 35.5 µs | 79.0 µs | 38.95 ms | 51.93 ms | 69.4% |
+| **C# `.NET 11` Server GC (`DATAS=Off`)** | owned `string` (4,001 objs) | 35,754 ops/s | 223.6 µs | 74.0 µs | 170.0 µs | 341.0 µs | 282.71 ms | 63.8% |
+| **Rust `1.100.1` (Windows `HeapAlloc`)** | owned `String` (3,001 allocs) | 33,384 ops/s | 239.5 µs | 239.5 µs | 458.0 µs | 663.5 µs | **11.50 ms** | — |
+| **C# `.NET 11` Workstation GC** | `Utf8String` struct `arr+buf` (2 objs) | 19,551 ops/s | 323.0 µs | 36.0 µs | 10.50 ms | 20.45 ms | 32.46 ms | 73.4% |
+| **C# `.NET 11` Server GC (`DATAS=On`, default)** | owned `string` (4,001 objs) | 15,469 ops/s | 517.0 µs | 77.5 µs | 176.0 µs | 131.00 ms | 145.77 ms | 83.4% |
+| **C# `.NET 11` Server GC (`DATAS=On`, default)** | `Utf8String` class `.ToOwned()` (4,001 objs) | 13,719 ops/s | 582.7 µs | 64.0 µs | 211.0 µs | 121.00 ms | 246.10 ms | 85.4% |
+| **C# `.NET 11` Workstation GC** | owned `string` (4,001 objs) | 3,704 ops/s | 2,103.1 µs | 82.5 µs | 29.70 ms | 47.00 ms | 65.90 ms | 61.7% |
+
+*(Same pattern on AXON v1 UTF-8 Mode B: Rust `mimalloc` owned `String` hits `97,847 ops/s` / `169 µs` p99 / `258.5 µs` p99.9 / `15.61 ms` max; C# Server GC `DATAS=Off` owned `string` hits `26,946 ops/s` / `288.43 ms` max; C# Server GC `DATAS=On` hits `15,746 ops/s` / `139 ms` p99.9; C# Workstation GC collapses to `3,638 ops/s` / `29.25 ms` p99 — nearly identical to `System.Text.Json`'s `3,442 ops/s` because GC dominates parser CPU; C# `Utf8String` struct `arr+buf` reaches `140,526 ops/s` under Server GC `DATAS=Off` and `60,871 ops/s` under `DATAS=On`.)*
+
+**Key takeaways from the retention & tail-latency probe:**
+1. **Owned `string` promotion changes the picture sharply:** Under Gen1/Gen2 retention, C# owned `string` throughput drops **2.5x** (`Server DATAS=Off`), **4.7x** (`Server DATAS=On`), or **17.9x** (`Workstation GC`), with tail spikes reaching **30–283 ms**, while Rust (`mimalloc`) stays flat at **98K–100K ops/s** with **`<0.3 ms` p99.9**.
+2. **Server GC vs Workstation GC matters hugely under retention (even though single-threaded BDN hides it):** Single-threaded BDN shows almost identical means for Server GC vs Workstation GC (`67.6 µs` vs `63.2 µs` BinV3 `string`; `109.5 µs` vs `104.4 µs` v1 `string`), whereas 8-thread retained throughput is **4.2x–9.7x higher** on Server GC than Workstation GC. All three C# benchmark projects now default to **Server GC** (`<ServerGarbageCollection>true</ServerGarbageCollection>` + explicit `WithGcServer(GCSettings.IsServerGC)`).
+3. **Object count drives GC pause cost:** `Utf8String` struct (`Span<T>`) eliminates GC completely (`0 B`, `0.0% GC`, `544K ops/s`, `37 µs` p99.9) for transient processing, and retaining a flat `EmployeeUtf8StructSg[]` + per-request `byte[]` (2 heap objects per 1,000 rows instead of 4,001) delivers **4.1x–5.3x higher retained throughput** than owned `string` across all GC modes. Conversely, calling `.ToOwned()` per string on `Utf8String` class recreates 4,001 objects per batch and hits the same Gen2 wall as `string`.
+
+```powershell
+# Reproduce C# Server GC (DATAS On / Off) vs Workstation GC retention & tail-latency probe
+dotnet build csharp/test/performance/Axon.PerformanceTest/Axon.PerformanceTest.csproj -c Release
+$exe = "csharp/test/performance/Axon.PerformanceTest/bin/Release/net11.0/Axon.PerformanceTest.exe"
+& $exe --gc-load --threads 8 --retain 256 --duration 2.5                 # Server GC (DATAS On, default)
+$env:DOTNET_GCDynamicAdaptationMode='0'; & $exe --gc-load --threads 8 --retain 256 --duration 2.5
+$env:DOTNET_gcServer='0'; & $exe --gc-load --threads 8 --retain 256 --duration 2.5
+
+# Reproduce Rust system allocator vs mimalloc retention & tail-latency probe
+cargo run --manifest-path rust/Cargo.toml --release --example retention_load -- --threads 8 --retain 256 --duration 2.5
+cargo run --manifest-path rust/Cargo.toml --release --features mimalloc --example retention_load -- --threads 8 --retain 256 --duration 2.5
+```
 
 #### Wire Size Comparison (Raw UTF-8, Columnar Binary v3 & `.NET 11` Zstandard)
 

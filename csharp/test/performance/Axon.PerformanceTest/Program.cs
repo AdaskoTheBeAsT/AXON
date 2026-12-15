@@ -40,6 +40,12 @@ public static class Program
             return;
         }
 
+        if (args.Length > 0 && args[0] == "--gc-load")
+        {
+            GcLoadProbe.Run(args[1..]);
+            return;
+        }
+
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
     }
 

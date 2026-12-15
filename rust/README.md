@@ -203,9 +203,16 @@ cargo test --release --all-features
 # Lint with clippy (zero warnings)
 cargo clippy --all-targets --all-features -- -D warnings
 
-# Run Criterion benchmarks (vs serde_json and csv)
+# Run Criterion benchmarks (system allocator vs mimalloc)
 cargo bench --bench axon_benchmarks
+cargo bench --features mimalloc --bench axon_benchmarks
+
+# Run 8-thread retention & tail-latency load probe (system allocator vs mimalloc)
+cargo run --release --example retention_load -- --threads 8 --retain 256 --duration 2.5
+cargo run --release --features mimalloc --example retention_load -- --threads 8 --retain 256 --duration 2.5
 ```
+
+*(On Windows, enabling `--features mimalloc` cuts single-threaded owned-`String` deserialization from `95.39 µs` to **`36.16 µs`** on Binary v3 and from `120.72 µs` to **`49.46 µs`** on v1, and reaches `99,708 ops/s` / `176.5 µs` p99 / `295.0 µs` p99.9 under 8-thread retention of 2,048 live batches.)*
 
 ## Feature Flags
 
@@ -215,3 +222,4 @@ cargo bench --bench axon_benchmarks
 | `zstd` | yes | Zstandard compression & reusable dictionary codecs (`zstd`) |
 | `gzip` | yes | GZip compression & decompression (`flate2`) |
 | `serde` | no | Enables `serde::Serialize`/`Deserialize` on `AxonDecimal` and `AxonTimestamp` |
+| `mimalloc` | no | Optional global allocator (`mimalloc`) for benchmarks and retention load probes |

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime;
 using System.Runtime.InteropServices;
 using Axon;
 using Axon.Native;
@@ -32,6 +33,7 @@ internal static class Program
                 .AddJob(Job.ShortRun
                     .WithWarmupCount(3)
                     .WithIterationCount(8)
+                    .WithGcServer(GCSettings.IsServerGC)
                     .WithToolchain(InProcessEmitToolchain.Default)
                     .WithId("ShortRunInProc"))
                 .WithSummaryStyle(SummaryStyle.Default.WithRatioStyle(RatioStyle.Trend));
@@ -43,6 +45,7 @@ internal static class Program
             .AddJob(Job.ShortRun
                 .WithWarmupCount(3)
                 .WithIterationCount(8)
+                .WithGcServer(GCSettings.IsServerGC)
                 .WithId("ShortRun"))
             .WithSummaryStyle(SummaryStyle.Default.WithRatioStyle(RatioStyle.Trend));
         if (effectiveArgs.Length == 0)
@@ -63,6 +66,7 @@ internal static class Program
 
         Console.WriteLine("=== AXON C# + x86-64 Assembly Wrapper (AdaskoTheBeAsT.Interop.Unmanaged + BenchmarkDotNet 0.16.0-preview.2) ===");
         Console.WriteLine($"  Runtime:     {RuntimeInformation.FrameworkDescription} | {RuntimeInformation.OSDescription.Trim()} ({RuntimeInformation.ProcessArchitecture})");
+        Console.WriteLine($"  GC Mode:     {(GCSettings.IsServerGC ? "Server" : "Workstation")} (Latency={GCSettings.LatencyMode})");
         Console.WriteLine($"  CPU:         {native.CpuInfo.BrandString} ({native.CpuInfo.VendorString})");
         Console.WriteLine($"  Native Lib:  {native.LoadedFilePath}");
         Console.WriteLine($"  Active ISA:  {native.ActiveIsaTier} (caps=0x{(ulong)native.CpuInfo.Capabilities:X16})");

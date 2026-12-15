@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
@@ -106,7 +107,7 @@ public static class Program
     private static void PrintEnvironmentInfo()
     {
         Console.WriteLine(
-            $"Runtime={RuntimeInformation.FrameworkDescription} | OS={RuntimeInformation.OSDescription.Trim()} ({RuntimeInformation.ProcessArchitecture}) | DynamicCode={RuntimeFeature.IsDynamicCodeCompiled}");
+            $"Runtime={RuntimeInformation.FrameworkDescription} | OS={RuntimeInformation.OSDescription.Trim()} ({RuntimeInformation.ProcessArchitecture}) | DynamicCode={RuntimeFeature.IsDynamicCodeCompiled} | GC={(GCSettings.IsServerGC ? "Server" : "Workstation")}");
         Console.WriteLine(
             $"ISA: Avx2={Avx2.IsSupported}, Vector256={Vector256.IsHardwareAccelerated}, Vector128={Vector128.IsHardwareAccelerated}, Bmi1={Bmi1.IsSupported}, Bmi2={Bmi2.IsSupported}, Popcnt={Popcnt.IsSupported}");
     }

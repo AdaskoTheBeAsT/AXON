@@ -275,15 +275,17 @@ List<User> restored = AxonSerializer.Deserialize<User>(relational, strict: true)
 ## Run Tests & Benchmarks
 
 ```bash
-# Dual-TFM unit tests (210 tests on net11.0, 208 tests on net10.0; Axon.Native.Tests: 9/9)
+# Dual-TFM unit tests (225 tests on net11.0, 223 tests on net10.0; Axon.Native.Tests: 9/9)
 dotnet test csharp/test/unit/Axon.Tests/Axon.Tests.csproj -c Release
 
-# Round-trip verification, real BPE token report & wire size comparison
+# Round-trip verification, real BPE token report, wire size report & GC retention/tail-latency probe
 cd csharp/test/performance/Axon.PerformanceTest
 dotnet run -c Release -- --verify
 dotnet run -c Release -- --tokens
 dotnet run -c Release -- --wire
+dotnet run -c Release -- --gc-load --threads 8 --retain 256 --duration 2.5   # Server GC (default)
+DOTNET_gcServer=0 dotnet run -c Release -- --gc-load --threads 8 --retain 256 --duration 2.5  # Workstation GC
 
-# Full BenchmarkDotNet suites
+# Full BenchmarkDotNet suites (Server GC enabled by default across all benchmark projects)
 dotnet run -c Release -- --filter "*"
 ```
