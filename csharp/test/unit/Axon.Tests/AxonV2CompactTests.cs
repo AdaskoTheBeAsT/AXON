@@ -7,6 +7,8 @@ namespace Axon.Tests;
 
 public class AxonV2CompactTests
 {
+    private const string DefaultTag = "default";
+
     [Fact]
     public void CompactLlm_EmitsV2HeaderFlag_AndRoundTripsLosslessly()
     {
@@ -111,13 +113,19 @@ public class AxonV2CompactTests
 
         MemoryMarshal.TryGetArray(rows[0].Name.Memory, out var name).Should().BeTrue();
         name.Array.Should().BeSameAs(bytes);
-        MemoryMarshal.TryGetArray(rows[0].Nickname!.Value.Memory, out var nickname).Should().BeTrue();
+        rows[0].Nickname.HasValue.Should().BeTrue();
+        rows[1].Nickname.HasValue.Should().BeTrue();
+        rows[2].Nickname.HasValue.Should().BeTrue();
+        var nick0 = rows[0].Nickname.GetValueOrDefault();
+        var nick1 = rows[1].Nickname.GetValueOrDefault();
+        var nick2 = rows[2].Nickname.GetValueOrDefault();
+        MemoryMarshal.TryGetArray(nick0.Memory, out var nickname).Should().BeTrue();
         nickname.Array.Should().BeSameAs(bytes);
-        rows[1].Nickname!.Value.Memory.Should().Be(rows[0].Nickname!.Value.Memory);
+        nick1.Memory.Should().Be(nick0.Memory);
         rows[1].Name.ToString().Should().Be("N, \"one\"");
         rows[2].Name.Memory.Should().Be(rows[1].Name.Memory);
         rows[2].Department.Memory.Should().Be(rows[0].Department.Memory);
-        rows[2].Nickname!.Value.ToString().Should().Be("^");
+        nick2.ToString().Should().Be("^");
         rows[3].Nickname.Should().BeNull();
     }
 
@@ -152,11 +160,11 @@ public class AxonV2CompactTests
     {
         var records = new List<V2EdgeRecord>
         {
-            new() { Id = 1, Tag = "default", Note = "^", Optional = null, Score = 0.25 },
-            new() { Id = 2, Tag = "default", Note = "^", Optional = null, Score = -0.25 },
+            new() { Id = 1, Tag = DefaultTag, Note = "^", Optional = null, Score = 0.25 },
+            new() { Id = 2, Tag = DefaultTag, Note = "^", Optional = null, Score = -0.25 },
             new() { Id = 3, Tag = string.Empty, Note = "_", Optional = "explicit", Score = 0.0 },
-            new() { Id = 4, Tag = "default", Note = "same-long-note", Optional = null, Score = 0.25 },
-            new() { Id = 5, Tag = "default", Note = "same-long-note", Optional = null, Score = 0.25 },
+            new() { Id = 4, Tag = DefaultTag, Note = "same-long-note", Optional = null, Score = 0.25 },
+            new() { Id = 5, Tag = DefaultTag, Note = "same-long-note", Optional = null, Score = 0.25 },
             new() { Id = 6, Tag = "custom,val", Note = "same-long-note", Optional = string.Empty, Score = 1.5 },
         };
 

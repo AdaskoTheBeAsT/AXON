@@ -116,7 +116,7 @@ pub fn derive_axon_row(input: TokenStream) -> TokenStream {
     }
 }
 
-fn expand_derive_axon_row(input: &DeriveInput) -> syn::Result<TokenStream2> {
+fn expand_derive_axon_row(input: &DeriveInput) -> syn::Result<TokenStream2> { // NOSONAR - S3776: proc-macro code generator
     let struct_ident = &input.ident;
     let mut schema_name = struct_ident.to_string();
 

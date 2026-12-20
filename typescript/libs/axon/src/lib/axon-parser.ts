@@ -1,4 +1,5 @@
 import {
+  charCode,
   parseBaseDate,
   parseFloatRange,
   parseIntRange,
@@ -6,6 +7,7 @@ import {
   unescapeCell,
 } from './fast-utils.js';
 import {
+  AxonCellValue,
   AxonDelimiter,
   AxonParseError,
   AxonType,
@@ -25,7 +27,7 @@ export interface ParsedBlockHeader {
 /**
  * Splits a header fields string on commas outside `[...]` brackets and `"..."` quotes.
  */
-function splitHeaderItems(src: string): string[] {
+function splitHeaderItems(src: string): string[] { // NOSONAR - S3776: header item tokenizer
   const parts: string[] = [];
   let start = 0;
   let bracketDepth = 0;
@@ -33,7 +35,7 @@ function splitHeaderItems(src: string): string[] {
   let esc = false;
 
   for (let i = 0; i < src.length; i++) {
-    const c = src.charCodeAt(i);
+    const c = charCode(src, i);
     if (esc) {
       esc = false;
       continue;
@@ -62,16 +64,16 @@ function splitHeaderItems(src: string): string[] {
 }
 
 function unescapeHeaderValue(raw: string): string {
-  if (raw.length >= 2 && raw.charCodeAt(0) === 34 && raw.charCodeAt(raw.length - 1) === 34) {
+  if (raw.length >= 2 && charCode(raw, 0) === 34 && charCode(raw, raw.length - 1) === 34) {
     return unescapeCell(raw);
   }
-  if (raw.indexOf('\\') >= 0) {
+  if (raw.includes('\\')) {
     return unescapeCell(raw);
   }
   return raw;
 }
 
-function parseFieldDef(rawField: string, ultra: boolean, isV2: boolean): FieldDefinition | null {
+function parseFieldDef(rawField: string, ultra: boolean, isV2: boolean): FieldDefinition | null { // NOSONAR - S3776: field definition grammar parser
   const trimmed = rawField.trim();
   if (!trimmed) return null;
 
@@ -83,7 +85,7 @@ function parseFieldDef(rawField: string, ultra: boolean, isV2: boolean): FieldDe
     let inQ = false;
     let esc = false;
     for (let i = 0; i < trimmed.length; i++) {
-      const c = trimmed.charCodeAt(i);
+      const c = charCode(trimmed, i);
       if (esc) {
         esc = false;
         continue;
@@ -168,7 +170,7 @@ export function findLineEnd(input: string, pos: number): number {
 export function trimLineEnd(input: string, start: number, lineEnd: number): number {
   let e = lineEnd;
   while (e > start) {
-    const c = input.charCodeAt(e - 1);
+    const c = charCode(input, e - 1);
     if (c === 13 || c === 32 || c === 9) e--;
     else break;
   }
@@ -178,7 +180,7 @@ export function trimLineEnd(input: string, start: number, lineEnd: number): numb
 export function trimLineStart(input: string, pos: number, lineEnd: number): number {
   let s = pos;
   while (s < lineEnd) {
-    const c = input.charCodeAt(s);
+    const c = charCode(input, s);
     if (c === 32 || c === 9 || c === 13) s++;
     else break;
   }
@@ -205,8 +207,8 @@ export class AxonParser {
     }
   }
 
-  static parseHeader(header: string): Schema {
-    const h = header.charCodeAt(0) === 96 ? header.slice(1) : header;
+  static parseHeader(header: string): Schema { // NOSONAR - S3776: compact header parser
+    const h = charCode(header, 0) === 96 ? header.slice(1) : header;
     const bStart = h.indexOf('[');
     if (bStart < 0) {
       throw new AxonParseError(`Bad header: ${header}`);
@@ -239,12 +241,11 @@ export class AxonParser {
       version = 2;
       const beforeV2 = trimmedForV2.slice(0, -2);
       if (beforeV2.length > 0) {
-        const lastCh = beforeV2[beforeV2.length - 1];
+        const lastCh = beforeV2.at(-1);
         if (lastCh === ',' || lastCh === '\t' || lastCh === '|') {
           delimiter = lastCh;
           restMeta = beforeV2.slice(0, -1);
         } else if (lastCh === ';') {
-          delimiter = '|';
           restMeta = beforeV2.slice(0, -1);
         } else {
           restMeta = beforeV2;
@@ -256,7 +257,7 @@ export class AxonParser {
 
     // 3. Optional trailing delimiter char on count span: `[500,]`, `[500\t]`, `[500|]`
     if (restMeta.length > 0) {
-      const lastCh = restMeta[restMeta.length - 1];
+      const lastCh = restMeta.at(-1);
       if (lastCh === ',' || lastCh === '\t' || lastCh === '|') {
         delimiter = lastCh;
         restMeta = restMeta.slice(0, -1);
@@ -266,7 +267,7 @@ export class AxonParser {
     // 4. Optional integer row count
     const trimmedCount = restMeta.trim();
     if (trimmedCount.length > 0) {
-      const first = trimmedCount.charCodeAt(0);
+      const first = charCode(trimmedCount, 0);
       if (first >= 48 && first <= 57) {
         rowCountHint = parseIntRange(trimmedCount, 0, trimmedCount.length);
       }
@@ -287,8 +288,8 @@ export class AxonParser {
     const fieldParts = splitHeaderItems(fieldsSpan);
     const fields: FieldDefinition[] = [];
 
-    for (let i = 0; i < fieldParts.length; i++) {
-      const fd = parseFieldDef(fieldParts[i], ultra, version === 2);
+    for (const part of fieldParts) {
+      const fd = parseFieldDef(part, ultra, version === 2);
       if (fd) fields.push(fd);
     }
 
@@ -303,7 +304,7 @@ export class AxonParser {
   /**
    * Scans the next block header (compact `` `Name[...] `` or legacy `@schema` + `@data`) starting at `pos`.
    */
-  static scanNextBlockHeader(
+  static scanNextBlockHeader( // NOSONAR - S3776: block header scanner
     input: string,
     startPos: number,
     legacySchemas: Map<string, Schema>
@@ -319,7 +320,7 @@ export class AxonParser {
 
       if (ls >= le) continue;
 
-      const c0 = input.charCodeAt(ls);
+      const c0 = charCode(input, ls);
       if (c0 === 96) {
         // '`' compact block
         const schema = this.parseHeader(input.slice(ls, le));
@@ -376,7 +377,7 @@ export class AxonParser {
     return null;
   }
 
-  static parse(input: string): { schemas: Schema[]; dataBlocks: DataBlock[] } {
+  static parse(input: string): { schemas: Schema[]; dataBlocks: DataBlock[] } { // NOSONAR - S3776: hot-path document parser
     const schemas: Schema[] = [];
     const dataBlocks: DataBlock[] = [];
     const legacySchemas = new Map<string, Schema>();
@@ -399,7 +400,7 @@ export class AxonParser {
       const fields = schema.fields;
       const fieldCount = fields.length;
       const delim = schema.delimiter;
-      const delimCode = delim.charCodeAt(0);
+      const delimCode = charCode(delim, 0);
       const isV2 = schema.version === 2;
       const baseDateMs = schema.baseDate ? schema.baseDate.getTime() : Number.NaN;
 
@@ -421,9 +422,9 @@ export class AxonParser {
         let ls = pos;
         let le = nl;
         // Fast check for trailing \r
-        if (le > ls && input.charCodeAt(le - 1) === 13) le--;
+        if (le > ls && charCode(input, le - 1) === 13) le--;
         // Skip empty lines / trim leading spaces only if needed
-        if (ls < le && input.charCodeAt(ls) <= 32) {
+        if (ls < le && charCode(input, ls) <= 32) {
           ls = trimLineStart(input, ls, le);
           le = trimLineEnd(input, ls, le);
         }
@@ -431,7 +432,7 @@ export class AxonParser {
 
         if (ls >= le) continue;
 
-        const firstCh = input.charCodeAt(ls);
+        const firstCh = charCode(input, ls);
         if (firstCh === 126) break; // '~'
         if (isLegacy && firstCh === 64 && input.startsWith('@end', ls)) break;
 
@@ -476,7 +477,7 @@ export class AxonParser {
     return { schemas, dataBlocks };
   }
 
-  static parseWithCallback(input: string, callback: RowCallback): void {
+  static parseWithCallback(input: string, callback: RowCallback): void { // NOSONAR - S3776: hot-path streaming parser
     const legacySchemas = new Map<string, Schema>();
     const len = input.length;
     let pos = 0;
@@ -494,15 +495,15 @@ export class AxonParser {
         const nl = findLineEnd(input, pos);
         let ls = pos;
         let le = nl;
-        if (le > ls && input.charCodeAt(le - 1) === 13) le--;
-        if (ls < le && input.charCodeAt(ls) <= 32) {
+        if (le > ls && charCode(input, le - 1) === 13) le--;
+        if (ls < le && charCode(input, ls) <= 32) {
           ls = trimLineStart(input, ls, le);
           le = trimLineEnd(input, ls, le);
         }
         pos = nl < len ? nl + 1 : len;
 
         if (ls >= le) continue;
-        const c0 = input.charCodeAt(ls);
+        const c0 = charCode(input, ls);
         if (c0 === 126) break;
         if (isLegacy && c0 === 64 && input.startsWith('@end', ls)) break;
 
@@ -516,7 +517,7 @@ export class AxonParser {
     if (len === 0) return 0;
 
     // Fast path when row has no quotes or backslashes
-    if (row.indexOf('"') < 0 && row.indexOf('\\') < 0) {
+    if (!row.includes('"') && !row.includes('\\')) {
       let count = 1;
       let idx = row.indexOf(delimiter, 0);
       while (idx >= 0) {
@@ -526,13 +527,13 @@ export class AxonParser {
       return count;
     }
 
-    const delimCode = delimiter.charCodeAt(0);
+    const delimCode = charCode(delimiter, 0);
     let count = 1;
     let inStr = false;
     let esc = false;
 
     for (let i = 0; i < len; i++) {
-      const c = row.charCodeAt(i);
+      const c = charCode(row, i);
       if (esc) {
         esc = false;
         continue;
@@ -545,7 +546,7 @@ export class AxonParser {
     return count;
   }
 
-  static getFieldAt(
+  static getFieldAt( // NOSONAR - S3776: row field accessor
     row: string,
     fieldIndex: number,
     delimiter: AxonDelimiter = '|'
@@ -553,7 +554,7 @@ export class AxonParser {
     const len = row.length;
     if (len === 0 || fieldIndex < 0) return '';
 
-    if (row.indexOf('"') < 0 && row.indexOf('\\') < 0) {
+    if (!row.includes('"') && !row.includes('\\')) {
       let cur = 0;
       let start = 0;
       while (cur < fieldIndex) {
@@ -566,14 +567,14 @@ export class AxonParser {
       return end < 0 ? row.slice(start) : row.slice(start, end);
     }
 
-    const delimCode = delimiter.charCodeAt(0);
+    const delimCode = charCode(delimiter, 0);
     let cur = 0;
     let start = 0;
     let inStr = false;
     let esc = false;
 
     for (let i = 0; i < len; i++) {
-      const c = row.charCodeAt(i);
+      const c = charCode(row, i);
       if (esc) {
         esc = false;
         continue;
@@ -600,9 +601,9 @@ export function parseTypedValueRange(
   field: FieldDefinition,
   baseDateMs: number,
   wasQuoted: boolean
-): string | number | boolean | Date | null {
+): AxonCellValue {
   const len = end - start;
-  if (!wasQuoted && len === 1 && input.charCodeAt(start) === 95) {
+  if (!wasQuoted && len === 1 && charCode(input, start) === 95) {
     return null;
   }
   if (len === 0) {
@@ -618,7 +619,7 @@ export function parseTypedValueRange(
     case AxonType.Decimal:
       return parseFloatRange(input, start, end);
     case AxonType.Boolean: {
-      const c = input.charCodeAt(start);
+      const c = charCode(input, start);
       return c === 49 || c === 43 || c === 116 || c === 84; // '1', '+', 't', 'T'
     }
     case AxonType.Timestamp:
@@ -633,7 +634,7 @@ export function parseTypedValueString(
   field: FieldDefinition,
   baseDateMs: number,
   wasQuoted: boolean
-): string | number | boolean | Date | null {
+): AxonCellValue {
   return parseTypedValueRange(raw, 0, raw.length, field, baseDateMs, wasQuoted);
 }
 
@@ -685,7 +686,7 @@ export function createV2DeltaState(fieldCount: number): V2DeltaState {
   };
 }
 
-export function parseGeneralRow(
+export function parseGeneralRow( // NOSONAR - S107, S3776: hot-path general row parser
   input: string,
   ls: number,
   le: number,
@@ -716,13 +717,13 @@ export function parseGeneralRow(
     let hasSpecial = false;
     let wasQuoted = false;
 
-    if (i < le && input.charCodeAt(i) === 34) {
+    if (i < le && charCode(input, i) === 34) {
       wasQuoted = true;
       hasSpecial = true;
     }
 
     while (i < le) {
-      const c = input.charCodeAt(i);
+      const c = charCode(input, i);
       if (esc) {
         esc = false;
         i++;
@@ -798,7 +799,7 @@ function resolveOmittedCell(
   rowIndex: number,
   deltaState: V2DeltaState | null,
   fi: number
-): string | number | boolean | Date | null {
+): AxonCellValue {
   if (field.isDelta && deltaState !== null) {
     if (field.type === AxonType.Integer) {
       const next = deltaState.hasPrevInt[fi] ? deltaState.prevInts[fi] + 1 : 0;
@@ -815,13 +816,13 @@ function resolveOmittedCell(
   if (field.defaultValue !== undefined) {
     return resolveDefault(field, baseDateMs);
   }
-  return field.isNullable ? null : field.type === AxonType.String ? '' : null;
+  return !field.isNullable && field.type === AxonType.String ? '' : null;
 }
 
 function resolveDefault(
   field: FieldDefinition,
   baseDateMs: number
-): string | number | boolean | Date | null {
+): AxonCellValue {
   const def = field.defaultValue!;
   if (def === '_') return null;
   if (field.dictionary) {
@@ -833,7 +834,7 @@ function resolveDefault(
   return parseTypedValueString(def, field, baseDateMs, false);
 }
 
-function resolveCellValue(
+function resolveCellValue( // NOSONAR - S107, S3776: hot-path v2 cell resolver
   src: string,
   start: number,
   end: number,
@@ -845,16 +846,16 @@ function resolveCellValue(
   prevValues: RowValues | null,
   deltaState: V2DeltaState | null,
   fi: number
-): string | number | boolean | Date | null {
+): AxonCellValue {
   const len = end - start;
 
   // Explicit null `_` (unquoted)
-  if (!wasQuoted && len === 1 && src.charCodeAt(start) === 95) {
+  if (!wasQuoted && len === 1 && charCode(src, start) === 95) {
     return null;
   }
 
   // v2 Repeat marker `^` (unquoted)
-  if (isV2 && !wasQuoted && len === 1 && src.charCodeAt(start) === 94 && prevValues !== null) {
+  if (isV2 && !wasQuoted && len === 1 && charCode(src, start) === 94 && prevValues !== null) {
     return prevValues[fi];
   }
 
@@ -885,7 +886,7 @@ function resolveCellValue(
     }
     let hasTOrPlus = false;
     for (let k = start; k < end; k++) {
-      const ch = src.charCodeAt(k);
+      const ch = charCode(src, k);
       if (ch === 84 || (k > start && ch === 43)) {
         hasTOrPlus = true;
         break;
@@ -913,7 +914,7 @@ function resolveCellValue(
 
   // Inline header dictionary lookup
   if (field.dictionary && !wasQuoted && len > 0) {
-    const c0 = src.charCodeAt(start);
+    const c0 = charCode(src, start);
     if (c0 >= 48 && c0 <= 57) {
       const idx = parseIntRange(src, start, end);
       if (idx >= 0 && idx < field.dictionary.length) {

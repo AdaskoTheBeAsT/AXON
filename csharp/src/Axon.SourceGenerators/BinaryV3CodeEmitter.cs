@@ -5,6 +5,7 @@ using System.Text;
 
 namespace Axon.SourceGenerators;
 
+#pragma warning disable S1192 // Code-generation templates intentionally repeat C# syntax fragments.
 internal static class BinaryV3CodeEmitter
 {
     public static void EmitBinaryV3Members(StringBuilder sb, TypeGenModel model, string i2, string i3)

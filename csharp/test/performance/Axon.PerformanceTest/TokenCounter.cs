@@ -29,16 +29,7 @@ public static class TokenCounter
             return 0;
         }
 
-        var lines = 1;
-        foreach (var c in text)
-        {
-            if (c == '\n')
-            {
-                lines++;
-            }
-        }
-
-        return lines;
+        return 1 + text.AsSpan().Count('\n');
     }
 
     public static TokenMetrics GetMetrics(string text) => new()

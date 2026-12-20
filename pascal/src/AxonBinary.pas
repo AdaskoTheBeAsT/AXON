@@ -110,7 +110,8 @@ end;
 
 function CountPresentBits(const NullMask: TBytes; TotalBits: Integer): Integer;
 var
-  I, Nulls: Integer;
+  I: Integer;
+  Nulls: Integer;
 begin
   Nulls := 0;
   for I := 0 to TotalBits - 1 do
@@ -224,19 +225,29 @@ begin
   Move(B, Result, SizeOf(ShortInt));
 end;
 
-function DoubleToDotnetDecimal(V: Double): TDotnetDecimalBits;
+function DoubleToDotnetDecimal(V: Double): TDotnetDecimalBits; // NOSONAR
 var
   IsNeg: Boolean;
-  S, IntPart, FracPart: string;
-  DotIdx, I, AllowedFrac: Integer;
-  Lo, Mid, Hi, Flags: UInt32;
-  T0, T1, T2, D: UInt64;
+  S: string;
+  IntPart: string;
+  FracPart: string;
+  DotIdx: Integer;
+  I: Integer;
+  AllowedFrac: Integer;
+  Lo: UInt32;
+  Mid: UInt32;
+  Hi: UInt32;
+  Flags: UInt32;
+  T0: UInt64;
+  T1: UInt64;
+  T2: UInt64;
+  D: UInt64;
 begin
   Result[0] := 0;
   Result[1] := 0;
   Result[2] := 0;
   Result[3] := 0;
-  if IsNan(V) or IsInfinite(V) or (V = 0.0) then
+  if IsNan(V) or IsInfinite(V) or (V = 0.0) then // NOSONAR
     Exit;
 
   IsNeg := V < 0.0;
@@ -331,7 +342,9 @@ end;
 
 function DotnetTicksToDateTime(Ticks: Int64): TDateTime;
 var
-  Rel, Ms, Rem: Int64;
+  Rel: Int64;
+  Ms: Int64;
+  Rem: Int64;
 begin
   Rel := Ticks - AxonDotnetUnixEpochTicks;
   Ms := Rel div AxonTicksPerMilli;
@@ -344,7 +357,8 @@ end;
 function FormatDotnetGuid(const G: TBytes): string;
 var
   D1: UInt32;
-  D2, D3: UInt16;
+  D2: UInt16;
+  D3: UInt16;
 begin
   D1 := UInt32(G[0]) or (UInt32(G[1]) shl 8) or (UInt32(G[2]) shl 16) or (UInt32(G[3]) shl 24);
   D2 := UInt16(G[4]) or (UInt16(G[5]) shl 8);
@@ -399,7 +413,8 @@ end;
 
 procedure TBinWriter.Ensure(Additional: Integer);
 var
-  Req, NewCap: Integer;
+  Req: Integer;
+  NewCap: Integer;
 begin
   Req := Len + Additional;
   if Req > Length(Buf) then
@@ -619,10 +634,12 @@ begin
   Inc(Pos, Count);
 end;
 
-procedure WriteColumnScalar(var W: TBinWriter; const V: TAxonValue;
+procedure WriteColumnScalar(var W: TBinWriter; const V: TAxonValue; // NOSONAR
   Kind, ColFlags: Byte; var PrevDelta: Int64);
 var
-  IV, Ms, Cur: Int64;
+  IV: Int64;
+  Ms: Int64;
+  Cur: Int64;
   FV: Double;
   DecBits: TDotnetDecimalBits;
 begin
@@ -679,23 +696,20 @@ begin
   else if Kind = BinKindDateTime then
   begin
     Ms := AxonDateTimeToUnixMillis(V.TimeVal);
-    if (ColFlags and ColFlagUniformDateTimeKind) <> 0 then
-    begin
-      if (ColFlags and ColFlagWholeSecondTicks) <> 0 then
-        Cur := (Ms div 1000) + AxonDotnetUnixEpochSeconds
-      else
-        Cur := Ms * AxonTicksPerMilli + AxonDotnetUnixEpochTicks;
-    end
+    if (ColFlags and ColFlagUniformDateTimeKind) = 0 then
+      Cur := (Ms * AxonTicksPerMilli + AxonDotnetUnixEpochTicks) or (Int64(DtKindUtc) shl 62)
+    else if (ColFlags and ColFlagWholeSecondTicks) = 0 then
+      Cur := Ms * AxonTicksPerMilli + AxonDotnetUnixEpochTicks
     else
-      Cur := (Ms * AxonTicksPerMilli + AxonDotnetUnixEpochTicks) or (Int64(DtKindUtc) shl 62);
+      Cur := (Ms div 1000) + AxonDotnetUnixEpochSeconds;
 
-    if (ColFlags and ColFlagDeltaEncoded) <> 0 then
+    if (ColFlags and ColFlagDeltaEncoded) = 0 then
+      W.WriteUInt64LE(Int64ToUInt64Bits(Cur))
+    else
     begin
       W.WriteZigZagInt64(Cur - PrevDelta);
       PrevDelta := Cur;
-    end
-    else
-      W.WriteUInt64LE(Int64ToUInt64Bits(Cur));
+    end;
   end
   else if Kind = BinKindDecimal then
   begin
@@ -715,11 +729,12 @@ begin
     W.WriteUtf8String(V.AsString);
 end;
 
-function ReadColumnScalar(var R: TBinReader; Kind, ColFlags: Byte;
+function ReadColumnScalar(var R: TBinReader; Kind, ColFlags: Byte; // NOSONAR
   var PrevDelta: Int64): TAxonValue;
 var
   IsDelta: Boolean;
-  D, Ticks: Int64;
+  D: Int64;
+  Ticks: Int64;
   U16: UInt16;
   U32: UInt32;
   U64: UInt64;
@@ -760,28 +775,25 @@ begin
     Result := TAxonValue.FromBool(R.ReadByte <> 0)
   else if Kind = BinKindDateTime then
   begin
-    if not IsDelta then
+    if IsDelta then
+    begin
+      D := R.ReadZigZagInt64;
+      PrevDelta := PrevDelta + D;
+      if (ColFlags and ColFlagUniformDateTimeKind) = 0 then
+      begin
+        Ticks := Int64(Int64ToUInt64Bits(PrevDelta) and UInt64($3FFFFFFFFFFFFFFF));
+        Result := TAxonValue.FromTimestamp(DotnetTicksToDateTime(Ticks));
+      end
+      else if (ColFlags and ColFlagWholeSecondTicks) = 0 then
+        Result := TAxonValue.FromTimestamp(DotnetTicksToDateTime(PrevDelta))
+      else
+        Result := TAxonValue.FromTimestamp(AxonUnixMillisToDateTime((PrevDelta - AxonDotnetUnixEpochSeconds) * 1000));
+    end
+    else
     begin
       U64 := R.ReadUInt64LE;
       Ticks := Int64(U64 and UInt64($3FFFFFFFFFFFFFFF));
       Result := TAxonValue.FromTimestamp(DotnetTicksToDateTime(Ticks));
-    end
-    else
-    begin
-      D := R.ReadZigZagInt64;
-      PrevDelta := PrevDelta + D;
-      if (ColFlags and ColFlagUniformDateTimeKind) <> 0 then
-      begin
-        if (ColFlags and ColFlagWholeSecondTicks) <> 0 then
-          Result := TAxonValue.FromTimestamp(AxonUnixMillisToDateTime((PrevDelta - AxonDotnetUnixEpochSeconds) * 1000))
-        else
-          Result := TAxonValue.FromTimestamp(DotnetTicksToDateTime(PrevDelta));
-      end
-      else
-      begin
-        Ticks := Int64(Int64ToUInt64Bits(PrevDelta) and UInt64($3FFFFFFFFFFFFFFF));
-        Result := TAxonValue.FromTimestamp(DotnetTicksToDateTime(Ticks));
-      end;
     end;
   end
   else if Kind = BinKindDecimal then
@@ -838,16 +850,31 @@ begin
     raise EAxonParseError.CreateFmt('Unsupported AXON binary column kind: %d', [Kind]);
 end;
 
-function SerializeAxonBinary(const Schema: TAxonSchema; const Rows: TAxonRowArray;
+function SerializeAxonBinary(const Schema: TAxonSchema; const Rows: TAxonRowArray; // NOSONAR
   Compression: TAxonCompression): TBytes;
 var
-  RowCount, ColCount, LiveCount, R, C, LiveIdx, PIdx, PresentCount: Integer;
-  HasRowNulls, HasNulls, HasAnyTime, WholeSeconds: Boolean;
-  RowNullMask, ColNullMask, BoolBits: TBytes;
-  Kinds, ColFlags: array of Byte;
-  Flags, FrameFlags: Byte;
+  RowCount: Integer;
+  ColCount: Integer;
+  LiveCount: Integer;
+  R: Integer;
+  C: Integer;
+  LiveIdx: Integer;
+  PIdx: Integer;
+  PresentCount: Integer;
+  HasRowNulls: Boolean;
+  HasNulls: Boolean;
+  HasAnyTime: Boolean;
+  WholeSeconds: Boolean;
+  RowNullMask: TBytes;
+  ColNullMask: TBytes;
+  BoolBits: TBytes;
+  Kinds: array of Byte;
+  ColFlags: array of Byte;
+  Flags: Byte;
+  FrameFlags: Byte;
   W: TBinWriter;
-  PrevDelta, Ms: Int64;
+  PrevDelta: Int64;
+  Ms: Int64;
   CellVal: TAxonValue;
 begin
   if Schema.Name = '' then
@@ -903,12 +930,8 @@ begin
         CellVal := Rows[R].Values[C];
 
       if CellVal.IsNull then
-      begin
-        HasNulls := True;
-        Continue;
-      end;
-
-      if Kinds[C] = BinKindDateTime then
+        HasNulls := True
+      else if Kinds[C] = BinKindDateTime then
       begin
         HasAnyTime := True;
         Ms := AxonDateTimeToUnixMillis(CellVal.TimeVal);
@@ -990,9 +1013,8 @@ begin
       PIdx := 0;
       for R := 0 to RowCount - 1 do
       begin
-        if HasRowNulls and GetBit(RowNullMask, R) then
-          Continue;
-        if (C > High(Rows[R].Values)) or Rows[R].Values[C].IsNull then
+        if (HasRowNulls and GetBit(RowNullMask, R)) or
+           (C > High(Rows[R].Values)) or Rows[R].Values[C].IsNull then
           Continue;
         if Rows[R].Values[C].BoolVal then
           SetBit(BoolBits, PIdx);
@@ -1005,9 +1027,8 @@ begin
     PrevDelta := 0;
     for R := 0 to RowCount - 1 do
     begin
-      if HasRowNulls and GetBit(RowNullMask, R) then
-        Continue;
-      if (C > High(Rows[R].Values)) or Rows[R].Values[C].IsNull then
+      if (HasRowNulls and GetBit(RowNullMask, R)) or
+         (C > High(Rows[R].Values)) or Rows[R].Values[C].IsNull then
         Continue;
       WriteColumnScalar(W, Rows[R].Values[C], Kinds[C], ColFlags[C], PrevDelta);
     end;
@@ -1016,16 +1037,32 @@ begin
   Result := W.ToBytes;
 end;
 
-function DeserializeAxonBinary(const Data: TBytes): TAxonParseResult;
+function DeserializeAxonBinary(const Data: TBytes): TAxonParseResult; // NOSONAR
 var
-  Flags, CompCode: Byte;
-  HasRowNulls, IsAotFrame, HasNulls, IsNullCell: Boolean;
+  Flags: Byte;
+  CompCode: Byte;
+  HasRowNulls: Boolean;
+  IsAotFrame: Boolean;
+  HasNulls: Boolean;
+  IsNullCell: Boolean;
   R: TBinReader;
-  SchemaName, ColName, TextPayload: string;
+  SchemaName: string;
+  ColName: string;
+  TextPayload: string;
   RawCount: UInt32;
-  ColCount, RowCount, LiveCount, PresentCount, C, RowIdx, LiveIdx, PIdx: Integer;
-  Kinds, ColFlags: array of Byte;
-  RowNullMask, ColNullMask, BoolBits: TBytes;
+  ColCount: Integer;
+  RowCount: Integer;
+  LiveCount: Integer;
+  PresentCount: Integer;
+  C: Integer;
+  RowIdx: Integer;
+  LiveIdx: Integer;
+  PIdx: Integer;
+  Kinds: array of Byte;
+  ColFlags: array of Byte;
+  RowNullMask: TBytes;
+  ColNullMask: TBytes;
+  BoolBits: TBytes;
   Schema: TAxonSchema;
   Block: TAxonDataBlock;
   PrevDelta: Int64;

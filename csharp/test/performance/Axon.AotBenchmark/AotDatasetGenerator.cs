@@ -44,7 +44,9 @@ internal static class AotDatasetGenerator
 
     public static List<AotEmployeeString> GenerateStrings(int count, int seed = 42)
     {
+#pragma warning disable S2245 // Deterministic seeded PRNG for reproducible benchmark data.
         var rng = new Random(seed);
+#pragma warning restore S2245
         var list = new List<AotEmployeeString>(count);
         for (var i = 1; i <= count; i++)
         {

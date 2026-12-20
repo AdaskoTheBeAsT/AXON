@@ -12,7 +12,9 @@ namespace Axon.Assembler.Bench;
 /// <c>AdaskoTheBeAsT.Interop.Unmanaged</c>) and <see cref="UnmanagedScratchBuffer"/>
 /// for wire-compatible AXON v1 UTF-8 and Columnar Binary v3 Employee serialization/deserialization.
 /// </summary>
+#pragma warning disable S6640 // Native x86-64 SIMD interop benchmark requires unsafe pointer access.
 public sealed unsafe class AxonNativeEmployeeCodec : IDisposable
+#pragma warning restore S6640
 {
     private static readonly byte[] V1HeaderPrefix = Encoding.UTF8.GetBytes("`EmployeeUtf8Sg[");
     private static readonly byte[] V1HeaderSuffix = Encoding.UTF8.GetBytes("](id:I,name:S,email:S,department:S,salary:D,yearsExperience:I,active:B)\n");
@@ -315,7 +317,9 @@ public sealed unsafe class AxonNativeEmployeeCodec : IDisposable
     /// Decodes an AXON Binary v3 columnar payload into managed <see cref="EmployeeUtf8Sg"/> objects using
     /// x86-64 ASM <c>axon_asm_zigzag_delta_decode_i32</c> and <c>axon_asm_unpack_bools</c>.
     /// </summary>
+#pragma warning disable S3776 // Hot-path native SIMD columnar decoder keeps decode stages inline.
     public List<EmployeeUtf8Sg> DeserializeBinaryV3(ReadOnlyMemory<byte> data)
+#pragma warning restore S3776
     {
         var span = data.Span;
         var pos = SkipBinaryV3Header(span, out var rowCount);
@@ -428,7 +432,9 @@ public sealed unsafe class AxonNativeEmployeeCodec : IDisposable
     /// Zero-GC Binary v3 decode into pre-allocated <see cref="EmployeeUtf8Struct"/> span using
     /// x86-64 ASM <c>axon_asm_zigzag_delta_decode_i32</c> and <c>axon_asm_unpack_bools</c>.
     /// </summary>
+#pragma warning disable S3776 // Hot-path native SIMD columnar struct decoder keeps decode stages inline.
     public int DeserializeBinaryV3Structs(ReadOnlyMemory<byte> data, Span<EmployeeUtf8Struct> destination)
+#pragma warning restore S3776
     {
         var span = data.Span;
         var pos = SkipBinaryV3Header(span, out var rowCount);

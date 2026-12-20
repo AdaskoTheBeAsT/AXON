@@ -189,12 +189,14 @@ internal static class AxonV2Encoder
         return row;
     }
 
+#pragma warning disable S3776 // V2 encoder base-date selector scans timestamp columns in a single pass.
     private static DateTime? FindMultiColumnBaseDate(
         FieldDefinition[] fields,
         ReadOnlySpan<char> arena,
         int[] cellOffsets,
         int[] cellLens,
         int rowCount)
+#pragma warning restore S3776
     {
         var colCount = fields.Length;
         var minDate = DateTime.MaxValue;
@@ -332,6 +334,7 @@ internal static class AxonV2Encoder
         }
     }
 
+#pragma warning disable S107 // V2 column planner passes arena span and cell arrays without allocation.
     private static void EvaluateTimestampDelta(
         ColumnPlan plan,
         int col,
@@ -341,6 +344,7 @@ internal static class AxonV2Encoder
         int[] cellOffsets,
         int[] cellLens,
         DateTime baseDate)
+#pragma warning restore S107
     {
         var baseChars = 0L;
         var deltaChars = 0L;
@@ -414,6 +418,7 @@ internal static class AxonV2Encoder
         return baseEncodedLen + 2;
     }
 
+#pragma warning disable S107 // V2 column planner passes arena span and cell arrays without allocation.
     private static void EvaluateStringDictionary(
         ColumnPlan plan,
         int col,
@@ -423,6 +428,7 @@ internal static class AxonV2Encoder
         int[] cellOffsets,
         int[] cellLens,
         bool allowDefault)
+#pragma warning restore S107
     {
         var counts = new Dictionary<string, int>(MaxDictionaryEntries + 1, StringComparer.Ordinal);
         var nullCount = 0;
@@ -465,6 +471,7 @@ internal static class AxonV2Encoder
         ComputeDictionaryEconomics(plan, ordered, nullCount, rowCount, rawNonNullChars, allowDefault);
     }
 
+#pragma warning disable S3776 // V2 dictionary cost model evaluates header overhead vs. token savings inline.
     private static void ComputeDictionaryEconomics(
         ColumnPlan plan,
         List<KeyValuePair<string, int>> ordered,
@@ -472,6 +479,7 @@ internal static class AxonV2Encoder
         int rowCount,
         long rawNonNullChars,
         bool allowDefault)
+#pragma warning restore S3776
     {
         var headerCost = 2; // '[' and ']'
         var dictCellCost = 0L;
@@ -531,6 +539,7 @@ internal static class AxonV2Encoder
         }
     }
 
+#pragma warning disable S3776, S107 // V2 default-value planner scans arena cells in a single pass.
     private static void EvaluateColumnDefault(
         ColumnPlan plan,
         int col,
@@ -540,6 +549,7 @@ internal static class AxonV2Encoder
         int[] cellOffsets,
         int[] cellLens,
         DateTime? baseDate)
+#pragma warning restore S3776, S107
     {
         var counts = new Dictionary<string, int>(16, StringComparer.Ordinal);
         var nullCount = 0;
@@ -675,6 +685,7 @@ internal static class AxonV2Encoder
         }
     }
 
+#pragma warning disable S107 // V2 row writer passes arena span and column plans directly.
     private static void WriteV2Rows(
         AxonCharBuffer output,
         ReadOnlySpan<char> arena,
@@ -685,6 +696,7 @@ internal static class AxonV2Encoder
         DateTime? baseDate,
         char delim,
         AxonSerializerOptions options)
+#pragma warning restore S107
     {
         var colCount = plans.Length;
         var state = new EncodeRowState(colCount);
@@ -732,6 +744,7 @@ internal static class AxonV2Encoder
         }
     }
 
+#pragma warning disable S107 // V2 row flusher passes pooled scratch slices without allocation.
     private static void FlushEncodedRow(
         AxonCharBuffer output,
         ReadOnlySpan<char> rowScratch,
@@ -742,6 +755,7 @@ internal static class AxonV2Encoder
         char delim,
         bool omitTrailingDefaults,
         ColumnPlan[] plans)
+#pragma warning restore S107
     {
         var emitCount = omitTrailingDefaults ? lastNonEmpty + 1 : colCount;
         if (emitCount == 0)
@@ -789,6 +803,7 @@ internal static class AxonV2Encoder
         output.WriteChar('\n');
     }
 
+#pragma warning disable S107 // V2 cell encoder passes arena span and column state directly.
     private static void EncodeCell(
         AxonCharBuffer dst,
         int r,
@@ -802,6 +817,7 @@ internal static class AxonV2Encoder
         char delim,
         bool enableRepeat,
         EncodeRowState state)
+#pragma warning restore S107
     {
         var idx = (r * colCount) + c;
         var len = cellLens[idx];
@@ -912,6 +928,7 @@ internal static class AxonV2Encoder
         WriteRelativeDate(dst, dt, baseDate!.Value, forcePlus: true);
     }
 
+#pragma warning disable S107 // V2 dictionary cell encoder passes arena span directly.
     private static void EncodeDictionaryCell(
         AxonCharBuffer dst,
         int r,
@@ -924,6 +941,7 @@ internal static class AxonV2Encoder
         int[] cellLens,
         ColumnPlan plan,
         bool enableRepeat)
+#pragma warning restore S107
     {
         if (isNull)
         {
@@ -950,6 +968,7 @@ internal static class AxonV2Encoder
         dst.WriteInt32(dictIdx);
     }
 
+#pragma warning disable S3776, S107 // V2 general cell encoder handles null, default, repeat, and escaping inline.
     private static void EncodeGeneralCell(
         AxonCharBuffer dst,
         int r,
@@ -964,6 +983,7 @@ internal static class AxonV2Encoder
         DateTime? baseDate,
         char delim,
         bool enableRepeat)
+#pragma warning restore S3776, S107
     {
         if (isNull)
         {
@@ -1009,6 +1029,7 @@ internal static class AxonV2Encoder
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#pragma warning disable S107 // Hot-path repeat-marker comparator passes arena span directly.
     private static bool SameAsPreviousCell(
         int r,
         int c,
@@ -1018,6 +1039,7 @@ internal static class AxonV2Encoder
         ReadOnlySpan<char> arena,
         int[] cellOffsets,
         int[] cellLens)
+#pragma warning restore S107
     {
         var prevIdx = ((r - 1) * colCount) + c;
         var prevLen = cellLens[prevIdx];

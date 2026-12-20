@@ -23,6 +23,7 @@ public static class AxonBinarySerializer
     private const byte FlagAotAxonFrame = 1 << 3;
     private const string ReflectionWarning = "Reflection-based binary AXON serialization inspects properties via reflection. Use the AxonTypeInfo<T> overloads for NativeAOT.";
     private const string DynamicCodeWarning = "Reflection-based binary AXON serialization compiles expression trees. Use the AxonTypeInfo<T> overloads for NativeAOT.";
+    private const string ReflectionColumnarModeError = "Binary payload was encoded in reflection columnar mode; use DeserializeBinary<T>(ReadOnlySpan<byte>) or encode with SerializeBinary(items, typeInfo).";
 
     /// <summary>
     /// Serializes a sequence of items to AXON binary v3 columnar format.
@@ -308,7 +309,7 @@ public static class AxonBinarySerializer
         ReadV3Header(ref reader, out var isAotFrame, out var hasRowNulls, out var alg);
         if (!isAotFrame && !typeInfo.SupportsBinaryV3Columnar)
         {
-            throw new NotSupportedException("Binary payload was encoded in reflection columnar mode; use DeserializeBinary<T>(ReadOnlySpan<byte>) or encode with SerializeBinary(items, typeInfo).");
+            throw new NotSupportedException(ReflectionColumnarModeError);
         }
 
         if (alg == AxonCompressionAlgorithm.None)
@@ -354,7 +355,7 @@ public static class AxonBinarySerializer
         ReadV3Header(ref reader, out var isAotFrame, out var hasRowNulls, out var alg);
         if (!isAotFrame && !typeInfo.SupportsBinaryV3Columnar)
         {
-            throw new NotSupportedException("Binary payload was encoded in reflection columnar mode; use DeserializeBinary<T>(ReadOnlySpan<byte>) or encode with SerializeBinary(items, typeInfo).");
+            throw new NotSupportedException(ReflectionColumnarModeError);
         }
 
         if (alg == AxonCompressionAlgorithm.None)
@@ -410,7 +411,7 @@ public static class AxonBinarySerializer
         ReadV3Header(ref reader, out var isAotFrame, out var hasRowNulls, out var alg);
         if (!isAotFrame && !typeInfo.SupportsBinaryV3Columnar)
         {
-            throw new NotSupportedException("Binary payload was encoded in reflection columnar mode; use DeserializeBinary<T>(ReadOnlySpan<byte>) or encode with SerializeBinary(items, typeInfo).");
+            throw new NotSupportedException(ReflectionColumnarModeError);
         }
 
         if (alg == AxonCompressionAlgorithm.None)
@@ -458,7 +459,7 @@ public static class AxonBinarySerializer
         ReadV3Header(ref reader, out var isAotFrame, out var hasRowNulls, out var alg);
         if (!isAotFrame && !typeInfo.SupportsBinaryV3Columnar)
         {
-            throw new NotSupportedException("Binary payload was encoded in reflection columnar mode; use DeserializeBinary<T>(ReadOnlySpan<byte>) or encode with SerializeBinary(items, typeInfo).");
+            throw new NotSupportedException(ReflectionColumnarModeError);
         }
 
         if (alg == AxonCompressionAlgorithm.None)

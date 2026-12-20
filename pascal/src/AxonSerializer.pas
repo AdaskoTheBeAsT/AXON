@@ -62,11 +62,12 @@ begin
   end;
 end;
 
-procedure WriteCellString(var Buf: TAxonStringBuf; const S: string; Delim: Char;
+procedure WriteCellString(var Buf: TAxonStringBuf; const S: string; Delim: Char; // NOSONAR
   IsFirstField, IsOnlyField, HasDefault: Boolean);
 var
   NeedsQuote: Boolean;
-  I, N: Integer;
+  I: Integer;
+  N: Integer;
   C: Char;
 begin
   NeedsQuote := False;
@@ -109,7 +110,8 @@ end;
 function EscapeHeaderValue(const S: string): string;
 var
   NeedsQuote: Boolean;
-  I, N: Integer;
+  I: Integer;
+  N: Integer;
   C: Char;
   Buf: TAxonStringBuf;
 begin
@@ -156,7 +158,7 @@ begin
     Result := S;
 end;
 
-function FormatValueScalar(const V: TAxonValue; TargetType: TAxonType): string;
+function FormatValueScalar(const V: TAxonValue; TargetType: TAxonType): string; // NOSONAR
 var
   DT: TDateTime;
 begin
@@ -194,7 +196,7 @@ begin
     atBoolean:
       case V.Kind of
         avBoolean: if V.BoolVal then Result := '1' else Result := '0';
-        avInteger: if V.IntVal <> 0 then Result := '1' else Result := '0';
+        avInteger: if V.IntVal = 0 then Result := '0' else Result := '1';
         avString:
           if (V.StrVal = '1') or SameText(V.StrVal, 'true') then
             Result := '1'
@@ -247,7 +249,10 @@ end;
 
 function FormatRelativeDate(DT, BaseDate: TDateTime; ForcePlus: Boolean): string;
 var
-  DiffMs, DiffSec, Days, RemSec: Int64;
+  DiffMs: Int64;
+  DiffSec: Int64;
+  Days: Int64;
+  RemSec: Int64;
 begin
   DiffMs := AxonDateTimeToUnixMillis(DT) - AxonDateTimeToUnixMillis(BaseDate);
   DiffSec := DiffMs div 1000;
@@ -301,7 +306,8 @@ end;
 
 procedure SortDictEntriesDesc(var Entries: TV2DictEntryArray; Count: Integer);
 var
-  I, J: Integer;
+  I: Integer;
+  J: Integer;
   Key: TV2DictEntry;
 begin
   for I := 1 to Count - 1 do
@@ -319,11 +325,14 @@ begin
   end;
 end;
 
-procedure WriteV2Header(var Buf: TAxonStringBuf; const Name: string; RowCount: Integer;
+procedure WriteV2Header(var Buf: TAxonStringBuf; const Name: string; RowCount: Integer; // NOSONAR
   Delim: Char; BaseDate: TDateTime; HasBaseDate: Boolean; const Plans: TV2ColumnPlanArray);
 var
-  I, J: Integer;
-  Y, Mo, D: Word;
+  I: Integer;
+  J: Integer;
+  Y: Word;
+  Mo: Word;
+  D: Word;
 begin
   Buf.AppendChar('`');
   Buf.AppendStr(Name);
@@ -375,11 +384,14 @@ begin
   Buf.AppendStr(')' + #10);
 end;
 
-function SerializeAxon(const Schema: TAxonSchema; const Rows: TAxonRowArray): string;
+function SerializeAxon(const Schema: TAxonSchema; const Rows: TAxonRowArray): string; // NOSONAR
 var
   Delim: Char;
   Buf: TAxonStringBuf;
-  I, R, C, ColCount: Integer;
+  I: Integer;
+  R: Integer;
+  C: Integer;
+  ColCount: Integer;
   CellVal: TAxonValue;
   S: string;
 begin
@@ -442,10 +454,17 @@ begin
   Result := Buf.ToString;
 end;
 
-function SerializeAxonCompactLlm(const Schema: TAxonSchema; const Rows: TAxonRowArray): string;
+function SerializeAxonCompactLlm(const Schema: TAxonSchema; const Rows: TAxonRowArray): string; // NOSONAR
 var
   Delim: Char;
-  RowCount, ColCount, TotalCells, R, C, Idx, LastNonEmpty, EmitCount: Integer;
+  RowCount: Integer;
+  ColCount: Integer;
+  TotalCells: Integer;
+  R: Integer;
+  C: Integer;
+  Idx: Integer;
+  LastNonEmpty: Integer;
+  EmitCount: Integer;
   CellText: array of string;
   CellNull: array of Boolean;
   CellInt: array of Int64;
@@ -461,13 +480,19 @@ var
   PrevTsDelta: array of Int64;
   HasPrevTsDelta: array of Boolean;
   RowCells: array of string;
-  Buf, CellBuf: TAxonStringBuf;
+  Buf: TAxonStringBuf;
+  CellBuf: TAxonStringBuf;
   CellVal: TAxonValue;
-  Y, Mo, D: Word;
+  Y: Word;
+  Mo: Word;
+  D: Word;
   DayDT: TDateTime;
-  Encoded, Logical, Wire: string;
+  Encoded: string;
+  Logical: string;
+  Wire: string;
   DictIdx: Integer;
-  DeltaVal, DeltaSec: Int64;
+  DeltaVal: Int64;
+  DeltaSec: Int64;
 
   function SameAsPrev(ARow, ACol: Integer; AIsNull: Boolean; const ARaw: string): Boolean;
   var
@@ -487,8 +512,14 @@ var
 
   procedure EvalIntDelta(var Plan: TV2ColumnPlan; ACol: Integer);
   var
-    AR, AIdx, NonNull: Integer;
-    RawChars, DeltaChars, Cur, Prev, Diff: Int64;
+    AR: Integer;
+    AIdx: Integer;
+    NonNull: Integer;
+    RawChars: Int64;
+    DeltaChars: Int64;
+    Cur: Int64;
+    Prev: Int64;
+    Diff: Int64;
     HasPrev: Boolean;
   begin
     RawChars := 0;
@@ -508,31 +539,41 @@ var
       Cur := CellInt[AIdx];
       Inc(RawChars, Length(CellText[AIdx]));
       Inc(NonNull);
-      if not HasPrev then
+      if HasPrev then
+      begin
+        if ((Cur > 0) and (Prev < 0) and (Cur > High(Int64) + Prev)) or
+           ((Cur < 0) and (Prev > 0) and (Cur < Low(Int64) + Prev)) then
+          Exit;
+        Diff := Cur - Prev;
+        Prev := Cur;
+        if Diff <> 1 then
+          Inc(DeltaChars, Length(IntToStr(Diff)));
+      end
+      else
       begin
         Inc(DeltaChars, Length(CellText[AIdx]));
         Prev := Cur;
         HasPrev := True;
-        Continue;
       end;
-      if ((Cur > 0) and (Prev < 0) and (Cur > High(Int64) + Prev)) or
-         ((Cur < 0) and (Prev > 0) and (Cur < Low(Int64) + Prev)) then
-        Exit;
-      Diff := Cur - Prev;
-      Prev := Cur;
-      if Diff <> 1 then
-        Inc(DeltaChars, Length(IntToStr(Diff)));
     end;
     if (NonNull >= V2MinRowsForDelta) and (DeltaChars + 2 < RawChars) then
       Plan.IsDelta := True;
   end;
 
-  procedure EvalTsDelta(var Plan: TV2ColumnPlan; ACol: Integer);
+  procedure EvalTsDelta(var Plan: TV2ColumnPlan; ACol: Integer); // NOSONAR
   var
-    AR, AIdx, DeltaHits: Integer;
-    BaseChars, DeltaChars, DSec, PrevDSec: Int64;
-    HasPrev, HasPrevD, Repeated: Boolean;
-    PrevDT, CurDT: TDateTime;
+    AR: Integer;
+    AIdx: Integer;
+    DeltaHits: Integer;
+    BaseChars: Int64;
+    DeltaChars: Int64;
+    DSec: Int64;
+    PrevDSec: Int64;
+    HasPrev: Boolean;
+    HasPrevD: Boolean;
+    Repeated: Boolean;
+    PrevDT: TDateTime;
+    CurDT: TDateTime;
     Rel: string;
   begin
     BaseChars := 0;
@@ -543,7 +584,7 @@ var
     PrevDSec := 0;
     DeltaHits := 0;
 
-    for AR := 0 to RowCount - 1 do
+    for AR := 0 to RowCount - 1 do // NOSONAR
     begin
       AIdx := AR * ColCount + ACol;
       if CellNull[AIdx] then
@@ -586,12 +627,24 @@ var
       Plan.IsDelta := True;
   end;
 
-  procedure EvalStringDict(var Plan: TV2ColumnPlan; ACol: Integer);
+  procedure EvalStringDict(var Plan: TV2ColumnPlan; ACol: Integer); // NOSONAR
   var
     Entries: TV2DictEntryArray;
-    EntryCount, AR, AIdx, PosE, NullCount, I: Integer;
-    RawChars, HeaderCost, DictCellCost, BestPlainSaved, PlainNet, DictNet, IdxLen: Int64;
-    DefNull, DefZero: Boolean;
+    EntryCount: Integer;
+    AR: Integer;
+    AIdx: Integer;
+    PosE: Integer;
+    NullCount: Integer;
+    I: Integer;
+    RawChars: Int64;
+    HeaderCost: Int64;
+    DictCellCost: Int64;
+    BestPlainSaved: Int64;
+    PlainNet: Int64;
+    DictNet: Int64;
+    IdxLen: Int64;
+    DefNull: Boolean;
+    DefZero: Boolean;
     ValStr: string;
   begin
     SetLength(Entries, V2MaxDictionaryEntries);
@@ -684,13 +737,23 @@ var
     end;
   end;
 
-  procedure EvalColumnDefault(var Plan: TV2ColumnPlan; ACol: Integer);
+  procedure EvalColumnDefault(var Plan: TV2ColumnPlan; ACol: Integer); // NOSONAR
   var
     Entries: TV2DictEntryArray;
-    EntryCount, EntryCap, AR, AIdx, PosE, NullCount, BestCount, I: Integer;
-    BestIsNull, IsTsBase: Boolean;
-    KeyStr, BestVal: string;
-    CellLen, HeaderLen: Int64;
+    EntryCount: Integer;
+    EntryCap: Integer;
+    AR: Integer;
+    AIdx: Integer;
+    PosE: Integer;
+    NullCount: Integer;
+    BestCount: Integer;
+    I: Integer;
+    BestIsNull: Boolean;
+    IsTsBase: Boolean;
+    KeyStr: string;
+    BestVal: string;
+    CellLen: Int64;
+    HeaderLen: Int64;
   begin
     EntryCap := 16;
     SetLength(Entries, EntryCap);

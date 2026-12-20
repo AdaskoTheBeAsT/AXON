@@ -27,7 +27,7 @@ from ._scalars import (
 _DELIMITERS = (",", "|", "\t", ";")
 _SPACE = " \t"
 _COMPACT = re.compile(r"\x60?([^\[\]\x60]+)\[([^\]]*)\]\s*(?:\((.*)\)|\{(.*)\})\x60?")
-_DIRECTIVE = re.compile(r"(@schema|@data)[ \t]+(.+)")
+_DIRECTIVE = re.compile(r"(@schema|@data)[ \t]+([^ \t].*)")
 _LEGACY_DATA = re.compile(r"([^\[\]]+)(?:\[([^\]]*)\])?")
 _VERSION = re.compile(r"(?:^|(?<=[,|;\t]))v2([,|;\t]?)$", re.IGNORECASE)
 _FIELD_SUFFIX = re.compile(r"[:?\[=]")
@@ -60,7 +60,7 @@ def _literal(token: str) -> str:
     )
 
 
-def _split_tokens(text: str, delimiter: str, *, header: bool = False) -> list[str]:
+def _split_tokens(text: str, delimiter: str, *, header: bool = False) -> list[str]:  # NOSONAR - S3776: tokenizer state machine
     if '"' not in text and "\\" not in text and (not header or "[" not in text):
         return text.split(delimiter)
 
@@ -109,7 +109,7 @@ def _metadata(text: str) -> tuple[str, bool, datetime | None]:
     return trailing or delimiter, version is not None, base
 
 
-def _parse_field(definition: str, *, ultra: bool, v2: bool) -> _Column:
+def _parse_field(definition: str, *, ultra: bool, v2: bool) -> _Column:  # NOSONAR - S3776: field header grammar parser
     split = _FIELD_SUFFIX.search(definition)
     end = split.start() if split else len(definition)
     name = definition[:end].strip(_SPACE)
@@ -210,14 +210,17 @@ class _V2Cell:
             self.previous = "" if self.column.field.type == "S" else None
         return self.previous
 
-    def read_delta(self, token: str) -> Scalar:
+    def read_delta(self, token: str) -> Scalar:  # NOSONAR - S3776: delta cell decoder
         if '"' in token or "\\" in token:
             token = _literal(token)
             if not token:
                 raise AxonError("A quoted delta cannot be empty")
         if self.column.field.type == "I":
             delta = parse_int(token) if token else 1
-            self.anchor = require_int64(self.anchor + delta) if self.anchor is not None else (delta if token else 0)
+            if self.anchor is not None:
+                self.anchor = require_int64(self.anchor + delta)
+            else:
+                self.anchor = delta if token else 0
             return self.anchor
 
         if token and (self.anchor is None or not INTEGER.fullmatch(token)):
@@ -250,7 +253,7 @@ def _v1_row(
     return row
 
 
-def _read_block(
+def _read_block(  # NOSONAR - S3776: block row parser
     lines: Iterator[tuple[int, str]],
     schema: Schema,
     columns: list[_Column],
@@ -285,7 +288,7 @@ def _read_block(
     raise AxonError(f"Missing {end!r} terminator for {schema.name!r}")
 
 
-def _read_document(text: str) -> Document:
+def _read_document(text: str) -> Document:  # NOSONAR - S3776: document parser
     if "\r" in text:
         text = text.replace("\r\n", "\n").replace("\r", "\n")
     lines = iter(enumerate(text.removeprefix("\ufeff").split("\n"), 1))
@@ -511,7 +514,7 @@ def _timestamp_deltas(
     return tokens
 
 
-def _compact_column(
+def _compact_column(  # NOSONAR - S3776: compact column planner
     field: Field,
     values: list[Scalar],
     timestamps: list[tuple[datetime, int] | None] | None,

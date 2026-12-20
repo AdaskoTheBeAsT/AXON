@@ -8,7 +8,7 @@
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#include <Windows.h>
 static double now_us(void) {
     static LARGE_INTEGER freq = {0};
     if (freq.QuadPart == 0) QueryPerformanceFrequency(&freq);
@@ -145,7 +145,7 @@ static void test_v2_compact_features(void) {
     CHECK(axon_value_as_string(axon_block_get_cell(b, 1, 3), &sv, NULL) && strcmp(sv, "outage") == 0, "v2 r1 note=outage");
     CHECK(axon_value_as_timestamp(axon_block_get_cell(b, 1, 4), &ts) && ts.ticks == exp0.ticks + 60 * AXON_TICKS_PER_SEC, "v2 r1 ts +60s");
 
-    /* Row 2: id=1006 (+5), dept=^ (Ops), active=default (1), note=^ (outage), ts=+120s */
+    /* Row 2 verifies delta id 1006, repeated dept Ops, default active true, repeated note outage, and +120s timestamp */
     CHECK(axon_value_as_int(axon_block_get_cell(b, 2, 0), &iv) && iv == 1006, "v2 r2 id=1006");
     CHECK(axon_value_as_string(axon_block_get_cell(b, 2, 1), &sv, NULL) && strcmp(sv, "Ops") == 0, "v2 r2 dept repeat");
     CHECK(axon_value_as_bool(axon_block_get_cell(b, 2, 2), &bv) && bv, "v2 r2 active default");
@@ -262,7 +262,8 @@ static void run_benchmark_1000_employees(void) {
     axon_block_t *b = axon_document_add_block(doc, "Employee", fields, 7, N);
     axon_timestamp_t base_ts = axon_timestamp_from_ymd_hms(2024, 1, 1, 9, 0, 0, 0, AXON_DT_UTC);
 
-    char name_buf[64], email_buf[96];
+    char name_buf[64];
+    char email_buf[96];
     for (size_t r = 0; r < N; r++) {
         int nlen = snprintf(name_buf, sizeof(name_buf), "Employee %zu", r + 1);
         int elen = snprintf(email_buf, sizeof(email_buf), "employee%zu@company.example.com", r + 1);
@@ -277,13 +278,17 @@ static void run_benchmark_1000_employees(void) {
         axon_block_set_timestamp(b, r, 6, ts);
     }
 
-    axon_buffer_t v1_buf = {0}, v2_buf = {0}, bin_buf = {0};
+    axon_buffer_t v1_buf = {0};
+    axon_buffer_t v2_buf = {0};
+    axon_buffer_t bin_buf = {0};
     CHECK(axon_serialize(b, NULL, &v1_buf) == AXON_OK, "bench v1 ser");
     CHECK(axon_serialize_v2_compact(b, NULL, &v2_buf) == AXON_OK, "bench v2 ser");
     CHECK(axon_binary_encode(b, NULL, &bin_buf) == AXON_OK, "bench bin ser");
 
     /* Verify round-trip accuracy */
-    axon_document_t *v1_doc = NULL, *v2_doc = NULL, *bin_doc = NULL;
+    axon_document_t *v1_doc = NULL;
+    axon_document_t *v2_doc = NULL;
+    axon_document_t *bin_doc = NULL;
     CHECK(axon_parse((const char *)v1_buf.data, v1_buf.len, NULL, &v1_doc) == AXON_OK &&
           v1_doc->blocks[0].row_count == N, "bench v1 parse verify");
     CHECK(axon_parse((const char *)v2_buf.data, v2_buf.len, NULL, &v2_doc) == AXON_OK &&
@@ -295,7 +300,8 @@ static void run_benchmark_1000_employees(void) {
     axon_document_free(bin_doc);
 
     const int ITERS = 300;
-    double t0, dt;
+    double t0;
+    double dt;
 
     /* 1. v1 Serialize */
     t0 = now_us();

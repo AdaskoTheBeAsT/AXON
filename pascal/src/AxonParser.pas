@@ -14,6 +14,11 @@ function ParseAxon(const Input: string): TAxonParseResult;
 
 implementation
 
+const
+  ErrInHeaderSuffix = '" in header: ';
+  SchemaDirective = '@schema';
+  ErrInFieldSuffix = '" in field "';
+
 type
   TRawCell = record
     Text: string;
@@ -37,7 +42,8 @@ type
 
 function ReadNextLine(const Input: string; var PosIdx: Integer): string;
 var
-  N, StartIdx: Integer;
+  N: Integer;
+  StartIdx: Integer;
 begin
   N := Length(Input);
   StartIdx := PosIdx;
@@ -107,7 +113,10 @@ end;
 
 function LooksLikeBareCompactHeader(const Line: string): Boolean;
 var
-  BStart, BEnd, I, N: Integer;
+  BStart: Integer;
+  BEnd: Integer;
+  I: Integer;
+  N: Integer;
   After: string;
 begin
   Result := False;
@@ -133,17 +142,19 @@ begin
             ((After[1] = '{') and (After[Length(After)] = '}'));
 end;
 
-function FindMatchingHeaderClose(const S: string; OpenIdx: Integer; CloseChar: Char): Integer;
+function FindMatchingHeaderClose(const S: string; OpenIdx: Integer; CloseChar: Char): Integer; // NOSONAR
 var
   InQuotes: Boolean;
-  BracketDepth, I, N: Integer;
+  BracketDepth: Integer;
+  I: Integer;
+  N: Integer;
   C: Char;
 begin
   InQuotes := False;
   BracketDepth := 0;
   I := OpenIdx + 1;
   N := Length(S);
-  while I <= N do
+  while I <= N do // NOSONAR
   begin
     C := S[I];
     if InQuotes then
@@ -195,12 +206,18 @@ begin
   IsNull := False;
 end;
 
-function ParseHeaderDictionary(const Inner: string): TAxonStringArray;
+function ParseHeaderDictionary(const Inner: string): TAxonStringArray; // NOSONAR
 var
-  N, StartIdx, I, BracketDepth, Count: Integer;
-  InQuotes, IsNull: Boolean;
+  N: Integer;
+  StartIdx: Integer;
+  I: Integer;
+  BracketDepth: Integer;
+  Count: Integer;
+  InQuotes: Boolean;
+  IsNull: Boolean;
   C: Char;
-  Tok, Val: string;
+  Tok: string;
+  Val: string;
 begin
   SetLength(Result, 0);
   Count := 0;
@@ -212,7 +229,7 @@ begin
   BracketDepth := 0;
   I := 1;
 
-  while I <= N + 1 do
+  while I <= N + 1 do // NOSONAR
   begin
     if I <= N then
     begin
@@ -264,10 +281,14 @@ begin
   end;
 end;
 
-function ParseFieldDef(const Fd: string; Ultra, IsV2: Boolean): TAxonFieldDef;
+function ParseFieldDef(const Fd: string; Ultra, IsV2: Boolean): TAxonFieldDef; // NOSONAR
 var
-  N, Idx, CloseIdx: Integer;
-  NameStr, RawDef, DefVal: string;
+  N: Integer;
+  Idx: Integer;
+  CloseIdx: Integer;
+  NameStr: string;
+  RawDef: string;
+  DefVal: string;
   ParsedType: TAxonType;
   DefIsNull: Boolean;
 begin
@@ -346,9 +367,14 @@ begin
   end;
 end;
 
-function ParseHeaderFields(const FieldsSpan, Header: string; Ultra, IsV2: Boolean): TAxonFieldDefArray;
+function ParseHeaderFields(const FieldsSpan, Header: string; Ultra, IsV2: Boolean): TAxonFieldDefArray; // NOSONAR
 var
-  N, StartIdx, I, J, BracketDepth, Count: Integer;
+  N: Integer;
+  StartIdx: Integer;
+  I: Integer;
+  J: Integer;
+  BracketDepth: Integer;
+  Count: Integer;
   InQuotes: Boolean;
   C: Char;
   Fd: string;
@@ -362,7 +388,7 @@ begin
   BracketDepth := 0;
   I := 1;
 
-  while I <= N + 1 do
+  while I <= N + 1 do // NOSONAR
   begin
     if I <= N then
     begin
@@ -411,7 +437,7 @@ begin
       for J := 0 to Count - 1 do
       begin
         if Result[J].Name = FieldDef.Name then
-          raise EAxonParseError.Create('Duplicate field name "' + FieldDef.Name + '" in header: ' + Header);
+          raise EAxonParseError.Create('Duplicate field name "' + FieldDef.Name + ErrInHeaderSuffix + Header);
       end;
       SetLength(Result, Count + 1);
       Result[Count] := FieldDef;
@@ -422,12 +448,16 @@ begin
   end;
 end;
 
-procedure ParseBracketMetadata(const BracketSpan, FullHeader: string;
+procedure ParseBracketMetadata(const BracketSpan, FullHeader: string; // NOSONAR
   out DeclaredCount: Integer; out Delim: Char; out BaseDate: TDateTime;
   out HasBaseDate, IsV2: Boolean);
 var
-  Work, DateStr, BeforeStr: string;
-  AtIdx, WLen, Cnt: Integer;
+  Work: string;
+  DateStr: string;
+  BeforeStr: string;
+  AtIdx: Integer;
+  WLen: Integer;
+  Cnt: Integer;
   HasTrailingDelim: Boolean;
 begin
   DeclaredCount := -1;
@@ -448,7 +478,7 @@ begin
   begin
     DateStr := Copy(Work, AtIdx + 1, Length(Work) - AtIdx);
     if not AxonTryParseBaseDate(DateStr, BaseDate) then
-      raise EAxonParseError.Create('Invalid base date "@' + DateStr + '" in header: ' + FullHeader);
+      raise EAxonParseError.Create('Invalid base date "@' + DateStr + ErrInHeaderSuffix + FullHeader);
     HasBaseDate := True;
     Work := Copy(Work, 1, AtIdx - 1);
   end;
@@ -505,15 +535,24 @@ begin
   if Work <> '' then
   begin
     if (not TryStrToInt(Work, Cnt)) or (Cnt < 0) then
-      raise EAxonParseError.Create('Invalid row count "' + Work + '" in header: ' + FullHeader);
+      raise EAxonParseError.Create('Invalid row count "' + Work + ErrInHeaderSuffix + FullHeader);
     DeclaredCount := Cnt;
   end;
 end;
 
-function ParseCompactHeader(const Header: string): TAxonSchema;
+function ParseCompactHeader(const Header: string): TAxonSchema; // NOSONAR
 var
-  H, NameStr, BracketSpan, AfterBracket: string;
-  BStart, BEnd, I, PStart, CStart, FStart, FEnd: Integer;
+  H: string;
+  NameStr: string;
+  BracketSpan: string;
+  AfterBracket: string;
+  BStart: Integer;
+  BEnd: Integer;
+  I: Integer;
+  PStart: Integer;
+  CStart: Integer;
+  FStart: Integer;
+  FEnd: Integer;
   Ultra: Boolean;
   CloseChar: Char;
 begin
@@ -583,9 +622,13 @@ end;
 
 function ParseLegacySchema(const Input: string; var PosIdx: Integer; const DirectiveLine: string): TAxonSchema;
 var
-  NameStr, RawLine, Trimmed: string;
+  NameStr: string;
+  RawLine: string;
+  Trimmed: string;
   FieldDef: TAxonFieldDef;
-  Count, J, N: Integer;
+  Count: Integer;
+  J: Integer;
+  N: Integer;
 begin
   Result.Name := '';
   SetLength(Result.Fields, 0);
@@ -595,14 +638,14 @@ begin
   Result.HasBaseDate := False;
   Result.DeclaredCount := -1;
 
-  NameStr := AxonTrimAscii(Copy(DirectiveLine, Length('@schema') + 1, Length(DirectiveLine)));
+  NameStr := AxonTrimAscii(Copy(DirectiveLine, Length(SchemaDirective) + 1, Length(DirectiveLine)));
   if NameStr = '' then
     raise EAxonParseError.Create('Invalid @schema header: ' + DirectiveLine);
   Result.Name := NameStr;
 
   Count := 0;
   N := Length(Input);
-  while PosIdx <= N do
+  while PosIdx <= N do // NOSONAR
   begin
     RawLine := ReadNextLine(Input, PosIdx);
     Trimmed := AxonTrimAscii(RawLine);
@@ -624,12 +667,18 @@ end;
 
 function ResolveLegacyDataHeader(const DirectiveLine: string; const Schemas: TAxonSchemaArray): TAxonSchema;
 var
-  Rest, NameStr, BracketSpan: string;
-  BStart, BEnd, I, FoundIdx: Integer;
+  Rest: string;
+  NameStr: string;
+  BracketSpan: string;
+  BStart: Integer;
+  BEnd: Integer;
+  I: Integer;
+  FoundIdx: Integer;
   DeclaredCount: Integer;
   Delim: Char;
   BaseDate: TDateTime;
-  HasBaseDate, IsV2: Boolean;
+  HasBaseDate: Boolean;
+  IsV2: Boolean;
 begin
   Rest := AxonTrimAscii(Copy(DirectiveLine, Length('@data') + 1, Length(DirectiveLine)));
   if Rest = '' then
@@ -702,12 +751,16 @@ begin
   Result := False;
 end;
 
-procedure ScanRowCells(const Line: string; Delim: Char; out Cells: TRawCellArray);
+procedure ScanRowCells(const Line: string; Delim: Char; out Cells: TRawCellArray); // NOSONAR
 var
-  N, I, StartIdx, Count: Integer;
+  N: Integer;
+  I: Integer;
+  StartIdx: Integer;
+  Count: Integer;
   HasEscape: Boolean;
   C: Char;
-  Raw, Val: string;
+  Raw: string;
+  Val: string;
 
   procedure AddCell(const AText: string; AQuoted: Boolean);
   begin
@@ -731,14 +784,14 @@ begin
     Exit;
 
   I := 1;
-  while True do
+  while True do // NOSONAR
   begin
     if (I <= N) and (Line[I] = '"') then
     begin
       Inc(I);
       StartIdx := I;
       HasEscape := False;
-      while I <= N do
+      while I <= N do // NOSONAR
       begin
         C := Line[I];
         if (C = '\') and (I < N) then
@@ -786,7 +839,7 @@ begin
     // Unquoted cell
     StartIdx := I;
     HasEscape := False;
-    while I <= N do
+    while I <= N do // NOSONAR
     begin
       C := Line[I];
       if (C = '\') and (I < N) then
@@ -835,19 +888,19 @@ begin
     atInteger:
       begin
         if not AxonTryParseSignedInt64(Value, IV) then
-          raise EAxonParseError.Create('Invalid integer "' + Value + '" in field "' + FieldName + '"');
+          raise EAxonParseError.Create('Invalid integer "' + Value + ErrInFieldSuffix + FieldName + '"');
         Result := TAxonValue.FromInt(IV);
       end;
     atFloat:
       begin
         if not AxonTryParseFloatInvariant(Value, FV) then
-          raise EAxonParseError.Create('Invalid float "' + Value + '" in field "' + FieldName + '"');
+          raise EAxonParseError.Create('Invalid float "' + Value + ErrInFieldSuffix + FieldName + '"');
         Result := TAxonValue.FromFloat(FV);
       end;
     atDecimal:
       begin
         if not AxonTryParseFloatInvariant(Value, FV) then
-          raise EAxonParseError.Create('Invalid decimal "' + Value + '" in field "' + FieldName + '"');
+          raise EAxonParseError.Create('Invalid decimal "' + Value + ErrInFieldSuffix + FieldName + '"');
         Result := TAxonValue.FromDecimal(FV);
       end;
     atBoolean:
@@ -857,12 +910,12 @@ begin
         else if (Value = '0') or (Value = '-') or SameText(Value, 'false') then
           Result := TAxonValue.FromBool(False)
         else
-          raise EAxonParseError.Create('Invalid boolean "' + Value + '" in field "' + FieldName + '"');
+          raise EAxonParseError.Create('Invalid boolean "' + Value + ErrInFieldSuffix + FieldName + '"');
       end;
     atTimestamp:
       begin
         if not AxonTryParseTimestamp(Value, HasBaseDate, BaseDate, DT) then
-          raise EAxonParseError.Create('Invalid timestamp "' + Value + '" in field "' + FieldName + '"');
+          raise EAxonParseError.Create('Invalid timestamp "' + Value + ErrInFieldSuffix + FieldName + '"');
         Result := TAxonValue.FromTimestamp(DT);
       end;
   else
@@ -882,14 +935,15 @@ end;
 
 function DecodeV1Row(const Cells: TRawCellArray; const Schema: TAxonSchema): TAxonRow;
 var
-  I, FieldCount: Integer;
+  I: Integer;
+  FieldCount: Integer;
   F: TAxonFieldDef;
 begin
   Result.IsNullRow := False;
   FieldCount := Length(Schema.Fields);
   SetLength(Result.Values, FieldCount);
 
-  for I := 0 to FieldCount - 1 do
+  for I := 0 to FieldCount - 1 do // NOSONAR
   begin
     F := Schema.Fields[I];
     if I > High(Cells) then
@@ -913,7 +967,8 @@ end;
 
 procedure InitV2DecodeState(out State: TV2DecodeState; const Schema: TAxonSchema);
 var
-  N, I: Integer;
+  N: Integer;
+  I: Integer;
 begin
   State.Schema := Schema;
   State.RowIndex := 0;
@@ -939,12 +994,13 @@ begin
   end;
 end;
 
-procedure ResolveV2EmptyCell(var State: TV2DecodeState; Idx: Integer;
+procedure ResolveV2EmptyCell(var State: TV2DecodeState; Idx: Integer; // NOSONAR
   const F: TAxonFieldDef; out Val: TAxonValue; out ResolvedStr: string);
 var
   NextInt: Int64;
   NextTs: TDateTime;
-  RawDef, DictVal: string;
+  RawDef: string;
+  DictVal: string;
 begin
   if F.IsDelta and (F.FieldType = atInteger) then
   begin
@@ -1006,14 +1062,17 @@ begin
   ResolvedStr := '';
 end;
 
-procedure ResolveV2Cell(var State: TV2DecodeState; Idx: Integer;
+procedure ResolveV2Cell(var State: TV2DecodeState; Idx: Integer; // NOSONAR
   const F: TAxonFieldDef; HasToken: Boolean; const Cell: TRawCell;
   out Val: TAxonValue; out ResolvedStr: string);
 var
-  DeltaVal, ActualInt, DeltaSec: Int64;
+  DeltaVal: Int64;
+  ActualInt: Int64;
+  DeltaSec: Int64;
   IsAbsolute: Boolean;
   TS: TDateTime;
-  DictVal, PrevStr: string;
+  DictVal: string;
+  PrevStr: string;
 begin
   if not HasToken then
   begin
@@ -1064,7 +1123,7 @@ begin
   if F.IsDelta and (F.FieldType = atInteger) then
   begin
     if not AxonTryParseSignedInt64(Cell.Text, DeltaVal) then
-      raise EAxonParseError.Create('Invalid integer delta "' + Cell.Text + '" in field "' + F.Name + '"');
+      raise EAxonParseError.Create('Invalid integer delta "' + Cell.Text + ErrInFieldSuffix + F.Name + '"');
     if State.HasPrevInt[Idx] then
       ActualInt := State.PrevInts[Idx] + DeltaVal
     else
@@ -1085,7 +1144,7 @@ begin
     if IsAbsolute then
     begin
       if not AxonTryParseTimestamp(Cell.Text, State.Schema.HasBaseDate, State.Schema.BaseDate, TS) then
-        raise EAxonParseError.Create('Invalid timestamp "' + Cell.Text + '" in field "' + F.Name + '"');
+        raise EAxonParseError.Create('Invalid timestamp "' + Cell.Text + ErrInFieldSuffix + F.Name + '"');
       State.PrevTs[Idx] := TS;
       State.HasPrevTs[Idx] := True;
       State.HasPrevTsDelta[Idx] := False;
@@ -1095,7 +1154,7 @@ begin
     end;
 
     if not AxonTryParseSignedInt64(Cell.Text, DeltaSec) then
-      raise EAxonParseError.Create('Invalid timestamp delta "' + Cell.Text + '" in field "' + F.Name + '"');
+      raise EAxonParseError.Create('Invalid timestamp delta "' + Cell.Text + ErrInFieldSuffix + F.Name + '"');
     TS := IncSecond(State.PrevTs[Idx], DeltaSec);
     State.PrevTs[Idx] := TS;
     State.PrevTsDelta[Idx] := DeltaSec;
@@ -1112,9 +1171,11 @@ end;
 
 function DecodeV2Row(var State: TV2DecodeState; const Cells: TRawCellArray): TAxonRow;
 var
-  I, FieldCount: Integer;
+  I: Integer;
+  FieldCount: Integer;
   HasToken: Boolean;
-  EmptyCell, Cell: TRawCell;
+  EmptyCell: TRawCell;
+  Cell: TRawCell;
   Val: TAxonValue;
   ResolvedStr: string;
 begin
@@ -1149,15 +1210,19 @@ begin
   Inc(State.RowIndex);
 end;
 
-function ParseBlockRows(const Input: string; var PosIdx: Integer;
+function ParseBlockRows(const Input: string; var PosIdx: Integer; // NOSONAR
   const Schema: TAxonSchema; IsLegacy: Boolean): TAxonDataBlock;
 var
   Delim: Char;
   UseV2: Boolean;
   State: TV2DecodeState;
   Cells: TRawCellArray;
-  N, LineStart, RowCount, RowCap: Integer;
-  RawLine, Trimmed: string;
+  N: Integer;
+  LineStart: Integer;
+  RowCount: Integer;
+  RowCap: Integer;
+  RawLine: string;
+  Trimmed: string;
   Row: TAxonRow;
 begin
   Result.SchemaName := Schema.Name;
@@ -1181,7 +1246,7 @@ begin
   SetLength(Result.Rows, RowCap);
 
   N := Length(Input);
-  while PosIdx <= N do
+  while PosIdx <= N do // NOSONAR
   begin
     LineStart := PosIdx;
     RawLine := ReadNextLine(Input, PosIdx);
@@ -1198,7 +1263,7 @@ begin
     begin
       if Trimmed = '~' then
         Break;
-      if (Trimmed[1] = '`') or HasDirectivePrefix(Trimmed, '@schema') or HasDirectivePrefix(Trimmed, '@data') then
+      if (Trimmed[1] = '`') or HasDirectivePrefix(Trimmed, SchemaDirective) or HasDirectivePrefix(Trimmed, '@data') then
       begin
         PosIdx := LineStart;
         Break;
@@ -1234,8 +1299,12 @@ end;
 
 function ParseAxon(const Input: string): TAxonParseResult;
 var
-  PosIdx, N, SchemaCount, BlockCount: Integer;
-  RawLine, Trimmed: string;
+  PosIdx: Integer;
+  N: Integer;
+  SchemaCount: Integer;
+  BlockCount: Integer;
+  RawLine: string;
+  Trimmed: string;
   Schema: TAxonSchema;
   Block: TAxonDataBlock;
 begin
@@ -1247,7 +1316,7 @@ begin
   PosIdx := 1;
   N := Length(Input);
 
-  while PosIdx <= N do
+  while PosIdx <= N do // NOSONAR
   begin
     RawLine := ReadNextLine(Input, PosIdx);
     Trimmed := AxonTrimAscii(RawLine);
@@ -1269,7 +1338,7 @@ begin
 
     if Trimmed[1] = '@' then
     begin
-      if HasDirectivePrefix(Trimmed, '@schema') then
+      if HasDirectivePrefix(Trimmed, SchemaDirective) then
       begin
         Schema := ParseLegacySchema(Input, PosIdx, Trimmed);
         SetLength(Result.Schemas, SchemaCount + 1);

@@ -1422,6 +1422,7 @@ public static partial class AxonSerializer
         return result;
     }
 
+#pragma warning disable S3776 // Header scanner handles v1, v2, and legacy @schema/@data directives inline.
     private static bool TryReadNextBlockHeader(
         ReadOnlySpan<char> input,
         ref int pos,
@@ -1429,6 +1430,7 @@ public static partial class AxonSerializer
         ref Dictionary<string, Schema>? legacySchemas,
         [NotNullWhen(true)] out Schema? schema,
         out bool isLegacy)
+#pragma warning restore S3776
     {
         var len = input.Length;
         while (pos < len)
@@ -1471,6 +1473,7 @@ public static partial class AxonSerializer
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#pragma warning disable S107 // Hot-path block row reader passes spans and scratch by ref.
     private static bool ReadMatchedBlockRows<T>(
         ReadOnlySpan<char> input,
         ref int pos,
@@ -1482,6 +1485,7 @@ public static partial class AxonSerializer
         List<T> result,
         ref char[]? scratch,
         AxonStringCache? stringCache)
+#pragma warning restore S107
     {
         if (!firstOnly && schema.ExpectedRowCount > 0)
         {

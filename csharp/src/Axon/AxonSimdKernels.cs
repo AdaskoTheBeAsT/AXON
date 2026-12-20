@@ -514,6 +514,7 @@ public static class AxonSimdKernels
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#pragma warning disable S107 // SIMD tail kernel passes preloaded Vector256 registers directly to avoid reloads.
     private static bool IndexFieldsVector256Tail(
         ref byte src,
         int len,
@@ -526,6 +527,7 @@ public static class AxonSimdKernels
         int maxOut,
         ref int i,
         ref int count)
+#pragma warning restore S107
     {
         var idx = i;
         var c = count;

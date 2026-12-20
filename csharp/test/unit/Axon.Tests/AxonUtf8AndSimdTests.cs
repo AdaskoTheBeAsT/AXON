@@ -61,7 +61,7 @@ public class AxonUtf8AndSimdTests
             new()
             {
                 Id = 2,
-                Name = "Rocket 🚀🔥👨‍👩‍👧‍👦 | \"quoted\" \\ slash",
+                Name = "Rocket 🚀🔥👨\u200D👩\u200D👧\u200D👦 | \"quoted\" \\ slash",
                 Department = "Łódź\tWrocław\nKraków",
                 Salary = 12345.67m,
                 Active = false,

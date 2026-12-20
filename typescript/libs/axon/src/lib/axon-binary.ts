@@ -12,7 +12,7 @@ const VERSION_V3 = 3;
 const FLAG_COMPRESSION_MASK = 0x03;
 const FLAG_HAS_ROW_NULLS = 1 << 2;
 
-const COL_FLAG_HAS_NULLS = 1 << 0;
+const COL_FLAG_HAS_NULLS = 1;
 const COL_FLAG_DELTA_ENCODED = 1 << 1;
 const COL_FLAG_UNIFORM_DT_KIND = 1 << 2;
 const COL_FLAG_WHOLE_SECOND_TICKS = 1 << 5;
@@ -318,7 +318,7 @@ function decompressBody(payload: Uint8Array, code: number): Uint8Array {
   }
 }
 
-function inferColumnKind(items: readonly Record<string, unknown>[], key: string): BinaryTypeKind {
+function inferColumnKind(items: readonly Record<string, unknown>[], key: string): BinaryTypeKind { // NOSONAR - S3776: column type inference scanner
   let sawInt = false;
   let sawFloat = false;
   let sawBool = false;
@@ -326,16 +326,12 @@ function inferColumnKind(items: readonly Record<string, unknown>[], key: string)
   let sawStr = false;
   let intOutOfI32 = false;
 
-  for (let i = 0; i < items.length; i++) {
-    const row = items[i];
+  for (const row of items) {
     if (row == null) continue;
     const v = row[key];
     if (v === null || v === undefined) continue;
     const t = typeof v;
-    if (t === 'string') {
-      sawStr = true;
-      break;
-    } else if (t === 'number') {
+    if (t === 'number') {
       if (Number.isInteger(v)) {
         sawInt = true;
         const num = v as number;
@@ -367,7 +363,7 @@ function inferColumnKind(items: readonly Record<string, unknown>[], key: string)
  * ZigZag+VarInt deltas for integers & timestamps, raw IEEE-754 doubles, and optional GZip/Brotli/Zstd framing).
  */
 export class AxonBinarySerializer {
-  static serializeBinary<T extends object>(
+  static serializeBinary<T extends object>( // NOSONAR - S3776: columnar binary v3 encoder
     items: readonly T[],
     name = 'Data',
     compression: AxonCompression = 'none'
@@ -487,7 +483,7 @@ export class AxonBinarySerializer {
           if (rec == null) continue;
           const v = rec[key];
           if (v === null || v === undefined) continue;
-          body.writeUtf8String(typeof v === 'string' ? v : String(v));
+          body.writeUtf8String(typeof v === 'string' ? v : String(v)); // NOSONAR - S6551: generic dynamic cell stringification
         }
       } else if (kind === BinaryTypeKind.Int32) {
         let prev = 0;
@@ -496,7 +492,7 @@ export class AxonBinarySerializer {
           if (rec == null) continue;
           const v = rec[key];
           if (v === null || v === undefined) continue;
-          const n = (v as number) | 0;
+          const n = Math.trunc(v as number);
           body.writeZigZag32(n - prev);
           prev = n;
         }
@@ -527,7 +523,7 @@ export class AxonBinarySerializer {
         } else {
           for (let r = 0; r < rowCount; r++) {
             const rec = records[r];
-            if (rec != null && rec[key] !== null && rec[key] !== undefined) present++;
+            if (rec?.[key] != null) present++;
           }
         }
         const packed = new Uint8Array(bitMaskLength(present));
@@ -581,7 +577,7 @@ export class AxonBinarySerializer {
     return env.toUint8Array();
   }
 
-  static deserializeBinary<T extends object = Record<string, unknown>>(
+  static deserializeBinary<T extends object = Record<string, unknown>>( // NOSONAR - S3776: columnar binary v3 decoder
     data: Uint8Array
   ): T[] {
     if (data.length === 0) return [];
@@ -813,7 +809,7 @@ function getColumnarAssembler(colNames: string[]): ColumnarAssemblerFn {
       .map((name, i) => `${JSON.stringify(name)}: c${i}[i]`)
       .join(', ');
     const body = `${vars}\nfor (let i = 0; i < count; i++) { out[i] = { ${props} }; }`;
-    fn = new Function('cols', 'out', 'count', body) as ColumnarAssemblerFn;
+    fn = new Function('cols', 'out', 'count', body) as ColumnarAssemblerFn; // NOSONAR - S1523: JIT columnar object assembler with JSON-escaped keys and safe fallback
   } catch {
     fn = (cols, out, count) => {
       const cc = colNames.length;

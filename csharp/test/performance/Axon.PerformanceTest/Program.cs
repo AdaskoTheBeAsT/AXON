@@ -10,6 +10,11 @@ namespace Axon.Performance;
 
 public static class Program
 {
+    private const string AxonV2Label = "AXON v2 (CompactLlm)";
+    private const string ToonNetLabel = "TOON (ToonNet.Core)";
+    private const string ToonFormatLabel = "TOON (Toon.Format)";
+    private const string UsersBlockName = "Users";
+
     private static readonly AxonSerializerOptions AxonCommaOptions = new()
     {
         Delimiter = AxonDelimiter.Comma,
@@ -68,9 +73,9 @@ public static class Program
                 ("AXON v1 (| pipe)", AxonSerializer.Serialize(employees, EmployeeSg.AxonTypeInfo)),
                 ("AXON v1 (, comma)", AxonSerializer.Serialize(employees, EmployeeSg.AxonTypeInfo, AxonCommaOptions)),
                 ("AXON v1 (\\t tab)", AxonSerializer.Serialize(employees, EmployeeSg.AxonTypeInfo, AxonTabOptions)),
-                ("AXON v2 (CompactLlm)", AxonSerializer.Serialize(employees, EmployeeSg.AxonTypeInfo, AxonSerializerOptions.CompactLlm)),
-                ("TOON (ToonNet.Core)", ToonNetSerializer.Serialize(employees)),
-                ("TOON (Toon.Format)", ToonFormatEncoder.Encode(employees)),
+                (AxonV2Label, AxonSerializer.Serialize(employees, EmployeeSg.AxonTypeInfo, AxonSerializerOptions.CompactLlm)),
+                (ToonNetLabel, ToonNetSerializer.Serialize(employees)),
+                (ToonFormatLabel, ToonFormatEncoder.Encode(employees)),
             ]);
 
         PrintDataset(
@@ -79,9 +84,9 @@ public static class Program
             [
                 ("AXON v1 (| pipe)", AxonSerializer.Serialize(orders, OrderSg.AxonTypeInfo)),
                 ("AXON v1 (, comma)", AxonSerializer.Serialize(orders, OrderSg.AxonTypeInfo, AxonCommaOptions)),
-                ("AXON v2 (CompactLlm)", AxonSerializer.Serialize(orders, OrderSg.AxonTypeInfo, AxonSerializerOptions.CompactLlm)),
-                ("TOON (ToonNet.Core)", ToonNetSerializer.Serialize(orders)),
-                ("TOON (Toon.Format)", ToonFormatEncoder.Encode(orders)),
+                (AxonV2Label, AxonSerializer.Serialize(orders, OrderSg.AxonTypeInfo, AxonSerializerOptions.CompactLlm)),
+                (ToonNetLabel, ToonNetSerializer.Serialize(orders)),
+                (ToonFormatLabel, ToonFormatEncoder.Encode(orders)),
             ]);
 
         PrintDataset(
@@ -90,9 +95,9 @@ public static class Program
             [
                 ("AXON v1 (| pipe)", AxonSerializer.Serialize(repos, GitHubRepoSg.AxonTypeInfo)),
                 ("AXON v1 (, comma)", AxonSerializer.Serialize(repos, GitHubRepoSg.AxonTypeInfo, AxonCommaOptions)),
-                ("AXON v2 (CompactLlm)", AxonSerializer.Serialize(repos, GitHubRepoSg.AxonTypeInfo, AxonSerializerOptions.CompactLlm)),
-                ("TOON (ToonNet.Core)", ToonNetSerializer.Serialize(repos)),
-                ("TOON (Toon.Format)", ToonFormatEncoder.Encode(repos)),
+                (AxonV2Label, AxonSerializer.Serialize(repos, GitHubRepoSg.AxonTypeInfo, AxonSerializerOptions.CompactLlm)),
+                (ToonNetLabel, ToonNetSerializer.Serialize(repos)),
+                (ToonFormatLabel, ToonFormatEncoder.Encode(repos)),
             ]);
 
         PrintDataset(
@@ -103,18 +108,18 @@ public static class Program
                 ("AXON v1 Standard (,)", AxonSerializer.Serialize(metrics, MetricRecordSg.AxonTypeInfo, AxonCommaOptions)),
                 ("AXON v1 TimeSeries (|)", AxonSerializer.SerializeTimeSeries(metrics, MetricRecordSg.AxonTypeInfo)),
                 ("AXON v1 TimeSeries (,)", AxonSerializer.SerializeTimeSeries(metrics, MetricRecordSg.AxonTypeInfo, AxonCommaOptions)),
-                ("AXON v2 (CompactLlm)", AxonSerializer.Serialize(metrics, MetricRecordSg.AxonTypeInfo, AxonSerializerOptions.CompactLlm)),
-                ("TOON (ToonNet.Core)", ToonNetSerializer.Serialize(metrics)),
-                ("TOON (Toon.Format)", ToonFormatEncoder.Encode(metrics)),
+                (AxonV2Label, AxonSerializer.Serialize(metrics, MetricRecordSg.AxonTypeInfo, AxonSerializerOptions.CompactLlm)),
+                (ToonNetLabel, ToonNetSerializer.Serialize(metrics)),
+                (ToonFormatLabel, ToonFormatEncoder.Encode(metrics)),
             ]);
 
         PrintDataset(
             "5. Nested Graph (50 Users -> 100 Orders -> 300 Items)",
             JsonSerializer.Serialize(nestedUsers, PerfJsonContext.Default.ListNestedUser),
             [
-                ("AXON v1 Relational (|)", AxonSerializer.Serialize(nestedUsers, "Users")),
-                ("AXON v1 Relational (,)", AxonSerializer.Serialize(nestedUsers, AxonCommaOptions, "Users")),
-                ("AXON v2 CompactLlm Rel", AxonSerializer.Serialize(nestedUsers, AxonSerializerOptions.CompactLlm, "Users")),
+                ("AXON v1 Relational (|)", AxonSerializer.Serialize(nestedUsers, UsersBlockName)),
+                ("AXON v1 Relational (,)", AxonSerializer.Serialize(nestedUsers, AxonCommaOptions, UsersBlockName)),
+                ("AXON v2 CompactLlm Rel", AxonSerializer.Serialize(nestedUsers, AxonSerializerOptions.CompactLlm, UsersBlockName)),
                 ("TOON Nested (ToonNet)", ToonNetSerializer.Serialize(nestedUsers)),
                 ("TOON Nested (Official)", ToonFormatEncoder.Encode(nestedUsers)),
             ]);
@@ -214,7 +219,9 @@ public static class Program
         }
     }
 
+#pragma warning disable S3776 // Linear end-to-end verification checklist across all benchmark datasets.
     private static void RunVerificationChecks()
+#pragma warning restore S3776
     {
         Console.WriteLine("Running strict lossless round-trip verification across all datasets...");
 
@@ -262,7 +269,7 @@ public static class Program
 
         // 5. Nested relational round-trip
         var nested = TestDataGenerator.GenerateNestedUsers(50, 2, 3);
-        var relAxon = AxonSerializer.Serialize(nested, "Users");
+        var relAxon = AxonSerializer.Serialize(nested, UsersBlockName);
         var relRestored = AxonSerializer.Deserialize<NestedUser>(relAxon, strict: true);
         Ensure(
             relRestored.Count == 50
@@ -339,7 +346,7 @@ public static class Program
                 $"MetricRecordSg v2[{i}]");
         }
 
-        var relV2 = AxonSerializer.Serialize(nested, AxonSerializerOptions.CompactLlm, "Users");
+        var relV2 = AxonSerializer.Serialize(nested, AxonSerializerOptions.CompactLlm, UsersBlockName);
         var relV2Restored = AxonSerializer.Deserialize<NestedUser>(relV2, strict: true);
         Ensure(
             relV2Restored.Count == 50

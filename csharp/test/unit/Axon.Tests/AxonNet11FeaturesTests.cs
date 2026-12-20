@@ -283,7 +283,9 @@ public class AxonNet11FeaturesTests
             Clock = new TimeOnly(14, 30, 15),
             Duration = TimeSpan.FromMinutes(42),
             HalfVal = (Half)3.5,
+#pragma warning disable S1075 // Fixed test URI fixture for Uri serialization round-trip.
             Website = new Uri("https://example.com/axon"),
+#pragma warning restore S1075
         },
         null,
         new()

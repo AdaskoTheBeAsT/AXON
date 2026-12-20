@@ -5,6 +5,8 @@ namespace Axon.Tests;
 
 public class AxonSerializerTests
 {
+    private const string AliceName = "Alice";
+
     [Fact]
     public void Deserialize_SimpleObject_ReturnsCorrectValues()
     {
@@ -19,7 +21,7 @@ public class AxonSerializerTests
 
         users.Should().HaveCount(2);
         users[0].Id.Should().Be(1);
-        users[0].Name.Should().Be("Alice");
+        users[0].Name.Should().Be(AliceName);
         users[0].Active.Should().BeTrue();
         users[1].Id.Should().Be(2);
         users[1].Name.Should().Be("Bob");
@@ -40,7 +42,7 @@ public class AxonSerializerTests
 
         users.Should().HaveCount(2);
         users[0].Id.Should().Be(1);
-        users[0].Name.Should().Be("Alice");
+        users[0].Name.Should().Be(AliceName);
         users[0].Active.Should().BeTrue();
         users[1].Id.Should().Be(2);
         users[1].Name.Should().Be("Bob");
@@ -62,7 +64,7 @@ public class AxonSerializerTests
         var users = AxonSerializer.DeserializeFast<TestUser>(axon, "User");
 
         users.Should().ContainSingle();
-        users[0].Name.Should().Be("Alice");
+        users[0].Name.Should().Be(AliceName);
     }
 
     [Fact]
@@ -80,7 +82,7 @@ public class AxonSerializerTests
         var users = AxonSerializer.Deserialize<TestUser>(axon, "User");
 
         users.Should().ContainSingle();
-        users[0].Name.Should().Be("Alice");
+        users[0].Name.Should().Be(AliceName);
     }
 
     [Fact]
@@ -114,7 +116,7 @@ public class AxonSerializerTests
 
         results.Should().HaveCount(2);
         results[0]["Id"].Should().Be(1L);
-        results[0]["Name"].Should().Be("Alice");
+        results[0]["Name"].Should().Be(AliceName);
         results[1]["Id"].Should().Be(2L);
         results[1]["Name"].Should().Be("Bob");
     }
@@ -134,7 +136,7 @@ public class AxonSerializerTests
 
         user.Should().NotBeNull();
         user.Id.Should().Be(1);
-        user.Name.Should().Be("Alice");
+        user.Name.Should().Be(AliceName);
     }
 
     [Fact]
@@ -188,7 +190,7 @@ public class AxonSerializerTests
     {
         var original = new List<TestUser>
         {
-            new() { Id = 1, Name = "Alice", Active = true },
+            new() { Id = 1, Name = AliceName, Active = true },
             new() { Id = 2, Name = "Bob", Active = false },
         };
 
@@ -216,7 +218,7 @@ public class AxonSerializerTests
         var users = AxonSerializer.Deserialize<TestUser>(axon, "USER");
 
         users.Should().ContainSingle();
-        users[0].Name.Should().Be("Alice");
+        users[0].Name.Should().Be(AliceName);
     }
 
     [Fact]

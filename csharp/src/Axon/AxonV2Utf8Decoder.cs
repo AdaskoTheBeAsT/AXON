@@ -131,7 +131,9 @@ internal sealed class AxonV2Utf8Decoder(Schema schema)
         return dictionaries;
     }
 
+#pragma warning disable S3776 // Hot-path v2 UTF-8 cell resolver handles repeat, default, null, and delta inline.
     private bool TryResolve(int index, ReadOnlySpan<byte> token, ReadOnlyMemory<byte> memory, int start, bool quoted, bool strict)
+#pragma warning restore S3776
     {
         var field = _fields[index];
         ref var state = ref _current[index];
@@ -194,7 +196,9 @@ internal sealed class AxonV2Utf8Decoder(Schema schema)
         return TryResolveValue(index, token, quoted ? default : memory, start, strict, ref state);
     }
 
+#pragma warning disable S3776 // Hot-path v2 UTF-8 scalar decoder dispatches dictionary and typed values inline.
     private bool TryResolveValue(int index, ReadOnlySpan<byte> token, ReadOnlyMemory<byte> memory, int start, bool strict, ref ColumnState state)
+#pragma warning restore S3776
     {
         var field = _fields[index];
         if (_dictionaries[index] is { } dictionary)

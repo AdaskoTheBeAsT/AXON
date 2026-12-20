@@ -367,6 +367,7 @@ internal sealed class AxonReflectionCodec<T> : AxonTypeInfo<T>
             rowBlock);
     }
 
+#pragma warning disable S107 // Expression-tree compiler builder passes explicit codegen parameters.
     private static Expression BuildWritePropertyExpression(
         ParameterExpression bufParam,
         Expression propExpr,
@@ -377,6 +378,7 @@ internal sealed class AxonReflectionCodec<T> : AxonTypeInfo<T>
         bool isOnlyField,
         bool isTimeSeries,
         bool isTsField)
+#pragma warning restore S107
     {
         if (isTsField && baseDateParam is not null)
         {

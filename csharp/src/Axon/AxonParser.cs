@@ -232,7 +232,9 @@ public static class AxonParser
     /// <param name="delimiter">The field delimiter character (defaults to <c>|</c>).</param>
     /// <returns>The raw field span, or an empty span if out of range.</returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+#pragma warning disable S3776 // Hot-path zero-allocation field scanner keeps state machine inline.
     public static ReadOnlySpan<char> GetFieldAt(ReadOnlySpan<char> row, int fieldIndex, char delimiter = '|')
+#pragma warning restore S3776
     {
         if (fieldIndex < 0 || row.IsEmpty)
         {
@@ -499,7 +501,9 @@ public static class AxonParser
         };
     }
 
+#pragma warning disable S3776 // Header bracket/quote scanner keeps escape tracking inline.
     private static int FindMatchingHeaderClose(ReadOnlySpan<char> span, int openIdx, char closeChar)
+#pragma warning restore S3776
     {
         var inQuotes = false;
         var bracketDepth = 0;
@@ -776,6 +780,7 @@ public static class AxonParser
         ParseBlockRows(input, ref pos, schema, dataBlock, isLegacy: false, strict, ref scratch);
     }
 
+#pragma warning disable S107 // Internal parser state helper passes ref cursors without heap allocation.
     private static void ParseLegacyDirective(
         ReadOnlySpan<char> input,
         ref int pos,
@@ -785,6 +790,7 @@ public static class AxonParser
         List<Schema> schemas,
         List<DataBlock> dataBlocks,
         ref Dictionary<string, Schema>? legacySchemas)
+#pragma warning restore S107
     {
         if (trimmed.StartsWith("@schema", StringComparison.Ordinal) && (trimmed.Length == 7 || char.IsWhiteSpace(trimmed[7])))
         {
@@ -1218,6 +1224,7 @@ public static class AxonParser
         fields.Add(new FieldDefinition(fieldName, type, isNullable, hasDefault, defaultRaw, dict, isDelta));
     }
 
+#pragma warning disable S3776 // Compact v2 header modifier parser handles all type/nullable/delta tokens inline.
     private static void ParseV2TypeModifiers(
         ReadOnlySpan<char> fd,
         ref int idx,
@@ -1225,6 +1232,7 @@ public static class AxonParser
         ref bool isNullable,
         ref bool isDelta,
         bool strict)
+#pragma warning restore S3776
     {
         var len = fd.Length;
         if (idx < len && fd[idx] == ':')
@@ -1322,7 +1330,9 @@ public static class AxonParser
         return ParseHeaderLiteralString(token, strict);
     }
 
+#pragma warning disable S3776 // Header literal unescaping handles quoted escape sequences inline.
     private static string ParseHeaderLiteralString(ReadOnlySpan<char> token, bool strict)
+#pragma warning restore S3776
     {
         if (token.IsEmpty || token[0] != '"')
         {

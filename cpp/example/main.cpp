@@ -1,12 +1,13 @@
 #include "axon_parser.hpp"
-#include <iomanip>
+#include <array>
+#include <format>
 #include <iostream>
 
 namespace {
 
 void print_value(const axon::AxonValue& value) {
-    std::visit([](const auto& v) {
-        using T = std::decay_t<decltype(v)>;
+    std::visit([]<typename T0>(const T0& v) {
+        using T = std::decay_t<T0>;
         if constexpr (std::is_same_v<T, std::monostate>) {
             std::cout << "null";
         } else if constexpr (std::is_same_v<T, std::string>) {
@@ -20,13 +21,14 @@ void print_value(const axon::AxonValue& value) {
 }
 
 const char* type_name(axon::AxonType t) {
+    using enum axon::AxonType;
     switch (t) {
-        case axon::AxonType::String:    return "String";
-        case axon::AxonType::Integer:   return "Integer";
-        case axon::AxonType::Float:     return "Float";
-        case axon::AxonType::Boolean:   return "Boolean";
-        case axon::AxonType::Timestamp: return "Timestamp";
-        case axon::AxonType::Decimal:   return "Decimal";
+        case String:    return "String";
+        case Integer:   return "Integer";
+        case Float:     return "Float";
+        case Boolean:   return "Boolean";
+        case Timestamp: return "Timestamp";
+        case Decimal:   return "Decimal";
     }
     return "Unknown";
 }
@@ -99,14 +101,13 @@ age:I?
             "BillingService", "Authentication", "Authentication", "BillingService"
         };
         for (size_t i = 0; i < services.size(); ++i) {
-            const int sec = static_cast<int>(i * 10);
-            char ts_buf[32];
-            ts_buf[0] = '\0';
+            const auto sec = static_cast<int>(i * 10);
+            std::array<char, 32> ts_buf{};
             axon::time::ParsedTimestamp ts;
             ts.ticks = axon::time::days_from_civil_0001(2025, 1, 15) * axon::time::TICKS_PER_DAY
                 + (9 * 3600 + sec) * axon::time::TICKS_PER_SECOND;
             ts.kind = 1;
-            const size_t n = axon::time::format_iso8601_into(ts, ts_buf);
+            const size_t n = axon::time::format_iso8601_into(ts, ts_buf.data());
 
             events.push_back({
                 {"id", static_cast<int64_t>(1001 + i)},
@@ -114,7 +115,7 @@ age:I?
                 {"service", services[i]},
                 {"ok", i != 4},
                 {"latency_ms", 1.25 + static_cast<double>(i) * 0.5},
-                {"ts", std::string(ts_buf, n)},
+                {"ts", std::string(ts_buf.data(), n)},
             });
         }
 
@@ -141,9 +142,7 @@ age:I?
         const auto bin = axon::AxonBinarySerializer::encode(event_schema, events);
         const auto decoded = axon::AxonBinarySerializer::decode(bin);
 
-        std::cout << "Binary v3 size: " << bin.size() << " bytes (magic=0x"
-                  << std::hex << std::setw(2) << std::setfill('0') << static_cast<int>(bin[0])
-                  << std::dec << ")\n";
+        std::cout << std::format("Binary v3 size: {} bytes (magic=0x{:02x})\n", bin.size(), static_cast<int>(bin[0]));
         std::cout << "Decoded schema '" << decoded.schema.name << "' with "
                   << decoded.schema.fields.size() << " columns and "
                   << decoded.data_block.rows.size() << " rows\n";

@@ -16,6 +16,8 @@ public ref struct AxonRowReader
     private const NumberStyles PartialFloatStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
 #endif
 
+    private const string IntegerTypeName = "Integer";
+
     private static readonly SearchValues<char> PipeDelims = SearchValues.Create("|\"\\");
     private static readonly SearchValues<char> CommaDelims = SearchValues.Create(",\"\\");
     private static readonly SearchValues<char> TabDelims = SearchValues.Create("\t\"\\");
@@ -253,7 +255,7 @@ public ref struct AxonRowReader
 
         if (strict)
         {
-            ThrowInvalidValue(fieldName, "Integer", span);
+            ThrowInvalidValue(fieldName, IntegerTypeName, span);
         }
 
         return AxonFastParsing.TryParseInt64(span, out var longVal) ? unchecked((int)longVal) : 0;
@@ -291,7 +293,7 @@ public ref struct AxonRowReader
 
         if (strict)
         {
-            ThrowInvalidValue(fieldName, "Integer", span);
+            ThrowInvalidValue(fieldName, IntegerTypeName, span);
         }
 
         return AxonFastParsing.TryParseInt64(span, out var longVal) ? unchecked((int)longVal) : null;
@@ -328,7 +330,7 @@ public ref struct AxonRowReader
 
         if (strict)
         {
-            ThrowInvalidValue(fieldName, "Integer", span);
+            ThrowInvalidValue(fieldName, IntegerTypeName, span);
         }
 
         return 0L;
@@ -366,7 +368,7 @@ public ref struct AxonRowReader
 
         if (strict)
         {
-            ThrowInvalidValue(fieldName, "Integer", span);
+            ThrowInvalidValue(fieldName, IntegerTypeName, span);
         }
 
         return null;
@@ -2027,7 +2029,9 @@ public ref struct AxonRowReader
 
 #if NET11_0_OR_GREATER
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#pragma warning disable S3776 // Hot-path .NET 11 partial-parse double fast path keeps delimiter checks inline.
     private bool TryReadDoublePartial(out double value)
+#pragma warning restore S3776
     {
         if (_delimBits != 0 || _finished || _pos >= _line.Length)
         {
@@ -2074,7 +2078,9 @@ public ref struct AxonRowReader
 #endif
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+#pragma warning disable S3776 // SIMD UTF-16 field scanner keeps Vector256/Vector128/scalar loops inline.
     private bool RefillAndReadNext(out ReadOnlySpan<char> value, out bool wasQuotedOrEscaped, bool strict)
+#pragma warning restore S3776
     {
         var lineLen = _line.Length;
         var scan = _pos;

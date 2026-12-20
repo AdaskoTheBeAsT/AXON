@@ -61,7 +61,7 @@ const (
 )
 
 // SerializeBinary encodes rows into the wire-compatible AXON Columnar Binary v3 format.
-func SerializeBinary(schema Schema, rows []map[string]any, comp Compression) ([]byte, error) {
+func SerializeBinary(schema Schema, rows []map[string]any, comp Compression) ([]byte, error) { // NOSONAR - S3776: columnar binary encoder
 	if schema.Name == "" {
 		return nil, fmt.Errorf("schema name must not be empty")
 	}
@@ -261,7 +261,7 @@ func SerializeBinary(schema Schema, rows []map[string]any, comp Compression) ([]
 
 // DeserializeBinary decodes an AXON Columnar Binary v3 payload (uncompressed or GZip)
 // into a ParseResult.
-func DeserializeBinary(data []byte) (*ParseResult, error) {
+func DeserializeBinary(data []byte) (*ParseResult, error) { // NOSONAR - S3776: columnar binary decoder
 	if len(data) < 2 {
 		return nil, fmt.Errorf("AXON binary payload too short (%d bytes)", len(data))
 	}
@@ -484,7 +484,7 @@ func binaryKindToAxonType(kind byte) AxonType {
 	}
 }
 
-func writeColumnScalar(w *binWriter, v any, kind, cf byte, prevDelta *int64) error {
+func writeColumnScalar(w *binWriter, v any, kind, cf byte, prevDelta *int64) error { // NOSONAR - S3776: scalar binary writer
 	switch kind {
 	case binKindString:
 		if s, ok := v.(string); ok {
@@ -755,7 +755,7 @@ func dotnetTicksToTime(ticks int64) time.Time {
 	return time.Unix(sec, rem*100).UTC()
 }
 
-func float64ToDotnetDecimal(v float64) [4]uint32 {
+func float64ToDotnetDecimal(v float64) [4]uint32 { // NOSONAR - S3776: IEEE-754 to .NET decimal conversion
 	if math.IsNaN(v) || math.IsInf(v, 0) || v == 0 {
 		return [4]uint32{}
 	}

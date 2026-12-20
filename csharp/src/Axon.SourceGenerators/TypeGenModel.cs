@@ -4,6 +4,7 @@ namespace Axon.SourceGenerators;
 
 internal sealed class TypeGenModel : IEquatable<TypeGenModel>
 {
+#pragma warning disable S107 // Immutable incremental source-generator model carries all extracted type metadata.
     public TypeGenModel(
         string simpleName,
         string fqn,
@@ -21,6 +22,7 @@ internal sealed class TypeGenModel : IEquatable<TypeGenModel>
         EquatableArray<ContainingTypeGenModel> containingTypes,
         EquatableArray<PropertyGenModel> properties,
         EquatableArray<CtorParamGenModel> ctorParams)
+#pragma warning restore S107
     {
         SimpleName = simpleName;
         Fqn = fqn;

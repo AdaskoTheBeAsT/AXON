@@ -2585,6 +2585,7 @@ public ref struct AxonUtf8RowReader
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#pragma warning disable S107 // Ref-struct slow-path helper passes parser locals without allocation.
     private bool FinishSlowPathRow(
         bool inQuotes,
         bool strict,
@@ -2595,6 +2596,7 @@ public ref struct AxonUtf8RowReader
         bool hadQuotesOrEscapes,
         out ReadOnlySpan<byte> value,
         out bool wasQuotedOrEscaped)
+#pragma warning restore S107
     {
         if (inQuotes && strict)
         {

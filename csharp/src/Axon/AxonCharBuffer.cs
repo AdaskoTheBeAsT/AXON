@@ -224,7 +224,9 @@ public sealed class AxonCharBuffer : IDisposable
 
         var written = 0;
         uint uval;
+#pragma warning disable S2583 // Negative values wrap above 100u under the unsigned fast-path checks above.
         if (value < 0)
+#pragma warning restore S2583
         {
             dst = '-';
             written = 1;
@@ -272,7 +274,9 @@ public sealed class AxonCharBuffer : IDisposable
 
         var written = 0;
         ulong uval;
+#pragma warning disable S2583 // Negative values wrap above 10UL under the unsigned fast-path check above.
         if (value < 0)
+#pragma warning restore S2583
         {
             dst = '-';
             written = 1;

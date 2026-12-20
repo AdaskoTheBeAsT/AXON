@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -11,6 +12,11 @@
 #include <vector>
 
 namespace axon {
+
+class AxonException : public std::runtime_error {
+public:
+    using std::runtime_error::runtime_error;
+};
 
 enum class AxonType : uint8_t {
     String,
@@ -52,12 +58,9 @@ struct Schema {
         if (version >= 2) {
             return true;
         }
-        for (const auto& f : fields) {
-            if (f.is_delta || f.has_default || !f.dictionary.empty()) {
-                return true;
-            }
-        }
-        return false;
+        return std::ranges::any_of(fields, [](const FieldDefinition& f) noexcept {
+            return f.is_delta || f.has_default || !f.dictionary.empty();
+        });
     }
 };
 

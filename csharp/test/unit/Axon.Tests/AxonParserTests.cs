@@ -6,6 +6,8 @@ namespace Axon.Tests;
 
 public class AxonParserTests
 {
+    private const string ValueField = "value";
+
     [Fact]
     public void Parse_SingleSchema_ReturnsCorrectSchemaName()
     {
@@ -112,7 +114,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be(12345L);
+        dataBlocks[0].Rows[0][ValueField].Should().Be(12345L);
     }
 
     [Fact]
@@ -126,7 +128,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be(-42L);
+        dataBlocks[0].Rows[0][ValueField].Should().Be(-42L);
     }
 
     [Fact]
@@ -140,7 +142,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be("Hello World");
+        dataBlocks[0].Rows[0][ValueField].Should().Be("Hello World");
     }
 
     [Fact]
@@ -154,7 +156,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be(3.14159);
+        dataBlocks[0].Rows[0][ValueField].Should().Be(3.14159);
     }
 
     [Fact]
@@ -168,7 +170,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be(true);
+        dataBlocks[0].Rows[0][ValueField].Should().Be(true);
     }
 
     [Fact]
@@ -182,7 +184,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be(false);
+        dataBlocks[0].Rows[0][ValueField].Should().Be(false);
     }
 
     [Fact]
@@ -197,7 +199,7 @@ public class AxonParserTests
         var (_, dataBlocks) = AxonParser.Parse(input);
 
         var expected = DateTime.Parse("2024-11-23T10:30:00Z", CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
-        dataBlocks[0].Rows[0]["value"].Should().Be(expected);
+        dataBlocks[0].Rows[0][ValueField].Should().Be(expected);
     }
 
     [Fact]
@@ -211,7 +213,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().BeNull();
+        dataBlocks[0].Rows[0][ValueField].Should().BeNull();
     }
 
     [Fact]
@@ -266,7 +268,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be("Hello \"World\"");
+        dataBlocks[0].Rows[0][ValueField].Should().Be("Hello \"World\"");
     }
 
     [Fact]
@@ -276,7 +278,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be("C:\\Users\\Test");
+        dataBlocks[0].Rows[0][ValueField].Should().Be("C:\\Users\\Test");
     }
 
     [Fact]
@@ -290,7 +292,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be("Line1\nLine2");
+        dataBlocks[0].Rows[0][ValueField].Should().Be("Line1\nLine2");
     }
 
     [Fact]
@@ -304,7 +306,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be("Col1\tCol2");
+        dataBlocks[0].Rows[0][ValueField].Should().Be("Col1\tCol2");
     }
 
     [Fact]
@@ -318,7 +320,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be("Line1\rLine2");
+        dataBlocks[0].Rows[0][ValueField].Should().Be("Line1\rLine2");
     }
 
     [Fact]
@@ -332,7 +334,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be("A|B|C");
+        dataBlocks[0].Rows[0][ValueField].Should().Be("A|B|C");
     }
 
     [Fact]
@@ -346,7 +348,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be("A|B|C");
+        dataBlocks[0].Rows[0][ValueField].Should().Be("A|B|C");
     }
 
     [Fact]
@@ -446,7 +448,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be(long.MaxValue);
+        dataBlocks[0].Rows[0][ValueField].Should().Be(long.MaxValue);
     }
 
     [Fact]
@@ -460,7 +462,7 @@ public class AxonParserTests
 
         var (_, dataBlocks) = AxonParser.Parse(input);
 
-        dataBlocks[0].Rows[0]["value"].Should().Be(1.5E10);
+        dataBlocks[0].Rows[0][ValueField].Should().Be(1.5E10);
     }
 
     [Fact]
@@ -520,7 +522,7 @@ public class AxonParserTests
 
         dataBlocks[0].Rows.Should().HaveCount(2);
         dataBlocks[0].Rows[0]["name"].Should().Be("Alice");
-        dataBlocks[0].Rows[0]["value"].Should().Be("123");
+        dataBlocks[0].Rows[0][ValueField].Should().Be("123");
     }
 
     [Fact]

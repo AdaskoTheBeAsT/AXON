@@ -45,7 +45,9 @@ public static class TestDataGenerator
 
     public static List<Employee> GenerateEmployees(int count, int seed = 42)
     {
+#pragma warning disable S2245 // Deterministic seeded PRNG for reproducible benchmark data.
         var random = new Random(seed);
+#pragma warning restore S2245
         var employees = new List<Employee>(count);
 
         for (var i = 0; i < count; i++)
@@ -94,7 +96,9 @@ public static class TestDataGenerator
 
     public static List<Order> GenerateOrders(int count, int seed = 42)
     {
+#pragma warning disable S2245 // Deterministic seeded PRNG for reproducible benchmark data.
         var random = new Random(seed);
+#pragma warning restore S2245
         var orders = new List<Order>(count);
         var baseDate = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
@@ -155,7 +159,9 @@ public static class TestDataGenerator
 
     public static List<GitHubRepo> GenerateRepos(int count, int seed = 42)
     {
+#pragma warning disable S2245 // Deterministic seeded PRNG for reproducible benchmark data.
         var random = new Random(seed);
+#pragma warning restore S2245
         var repos = new List<GitHubRepo>(count);
         var baseDate = new DateTime(2015, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var fixedNow = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -275,7 +281,9 @@ public static class TestDataGenerator
 
     public static List<MetricRecord> GenerateMetrics(int days, int seed = 42)
     {
+#pragma warning disable S2245 // Deterministic seeded PRNG for reproducible benchmark data.
         var random = new Random(seed);
+#pragma warning restore S2245
         var metrics = new List<MetricRecord>(days);
         var baseDate = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
@@ -308,7 +316,9 @@ public static class TestDataGenerator
 
     public static List<NestedUser> GenerateNestedUsers(int userCount = 50, int ordersPerUser = 2, int itemsPerOrder = 3, int seed = 42)
     {
+#pragma warning disable S2245 // Deterministic seeded PRNG for reproducible benchmark data.
         var random = new Random(seed);
+#pragma warning restore S2245
         var baseDate = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var skus = new[] { "LAPTOP-X1", "MOUSE-A2", "KEYB-B3", "CABLE-C4", "MONITOR-D5", "STAND-E6", "HUB-F7" };
         var users = new List<NestedUser>(userCount);

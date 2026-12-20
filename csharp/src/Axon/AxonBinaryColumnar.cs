@@ -114,6 +114,7 @@ internal static class AxonBinaryColumnar
         SkipColumnPayload(ref reader, kind, presentCount, colFlags);
     }
 
+#pragma warning disable S3776, S107 // Hot-path columnar fallback decoder handles all binary wire types inline.
     public static void ReadColumnIntoBoxed<T>(
         ref AxonBinaryCodec.BinarySpanReader reader,
         Span<T> items,
@@ -123,6 +124,7 @@ internal static class AxonBinaryColumnar
         BinaryTypeKind kind,
         byte colFlags,
         IColumnCodec<T> target)
+#pragma warning restore S3776, S107
     {
         var hasNulls = (colFlags & ColFlagHasNulls) != 0;
         var nullMask = hasNulls ? reader.ReadSlice(AxonBinaryCodec.GetBitMaskByteLength(liveCount)) : ReadOnlySpan<byte>.Empty;
@@ -767,7 +769,9 @@ internal static class AxonBinaryColumnar
             return 0;
         }
 
+#pragma warning disable S3776 // Hot-path columnar string writer keeps nullable and row-null loops inline.
         public void WriteColumn(AxonBinaryCodec.PooledByteWriter writer, ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
+#pragma warning restore S3776
         {
             var hasNulls = (colFlags & ColFlagHasNulls) != 0;
             if (hasNulls)
@@ -930,7 +934,9 @@ internal static class AxonBinaryColumnar
             return 0;
         }
 
+#pragma warning disable S3776 // Hot-path columnar nullable UTF-8 string writer keeps nullable loops inline.
         public void WriteColumn(AxonBinaryCodec.PooledByteWriter writer, ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
+#pragma warning restore S3776
         {
             var hasNulls = (colFlags & ColFlagHasNulls) != 0;
             if (hasNulls)
@@ -1158,7 +1164,9 @@ internal static class AxonBinaryColumnar
             return ColFlagDeltaEncoded;
         }
 
+#pragma warning disable S3776 // Hot-path columnar nullable Int32 delta writer keeps loops inline.
         public void WriteColumn(AxonBinaryCodec.PooledByteWriter writer, ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
+#pragma warning restore S3776
         {
             var hasNulls = (colFlags & ColFlagHasNulls) != 0;
             if (hasNulls)
@@ -1346,7 +1354,9 @@ internal static class AxonBinaryColumnar
             return ColFlagDeltaEncoded;
         }
 
+#pragma warning disable S3776 // Hot-path columnar nullable Int64 delta writer keeps loops inline.
         public void WriteColumn(AxonBinaryCodec.PooledByteWriter writer, ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
+#pragma warning restore S3776
         {
             var hasNulls = (colFlags & ColFlagHasNulls) != 0;
             if (hasNulls)
@@ -1444,7 +1454,9 @@ internal static class AxonBinaryColumnar
 
         public byte InspectFlags(ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls) => 0;
 
+#pragma warning disable S3776 // Hot-path SIMD bit-packed boolean writer keeps chunked fast path inline.
         public void WriteColumn(AxonBinaryCodec.PooledByteWriter writer, ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
+#pragma warning restore S3776
         {
             if (!hasRowNulls && liveCount >= 16)
             {
@@ -1577,7 +1589,9 @@ internal static class AxonBinaryColumnar
             return 0;
         }
 
+#pragma warning disable S3776 // Hot-path columnar nullable boolean bit-packer keeps loops inline.
         public void WriteColumn(AxonBinaryCodec.PooledByteWriter writer, ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
+#pragma warning restore S3776
         {
             var hasNulls = (colFlags & ColFlagHasNulls) != 0;
             var presentCount = liveCount;
@@ -2233,7 +2247,9 @@ internal static class AxonBinaryColumnar
             return 0;
         }
 
+#pragma warning disable S3776 // Hot-path boxed fallback column writer keeps nullable and row-null loops inline.
         public void WriteColumn(AxonBinaryCodec.PooledByteWriter writer, ReadOnlySpan<T> items, ReadOnlySpan<byte> rowNullMask, bool hasRowNulls, int liveCount, byte colFlags)
+#pragma warning restore S3776
         {
             var hasNulls = (colFlags & ColFlagHasNulls) != 0;
             if (hasNulls)

@@ -665,6 +665,7 @@ internal static class AxonColumnReaders
         return TryReadBoxedEnum(ref reader, targetType, fieldName, schemaNullable, strict, out result);
     }
 
+#pragma warning disable S3776 // Hot-path reflection enum reader handles numeric and named formats inline.
     private static bool TryReadBoxedEnum(
         ref AxonRowReader reader,
         Type targetType,
@@ -672,6 +673,7 @@ internal static class AxonColumnReaders
         bool schemaNullable,
         bool strict,
         out object? result)
+#pragma warning restore S3776
     {
         if (targetType.IsEnum)
         {

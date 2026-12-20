@@ -71,7 +71,9 @@ export class Schema {
   }
 }
 
-export type RowValues = (string | number | boolean | Date | null)[];
+export type AxonCellValue = string | number | boolean | Date | null;
+
+export type RowValues = AxonCellValue[];
 
 export class Row implements Iterable<[string, unknown]> {
   readonly _values: RowValues;

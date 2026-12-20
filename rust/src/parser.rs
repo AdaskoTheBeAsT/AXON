@@ -102,7 +102,7 @@ pub fn parse(input: &str) -> Result<ParseResult> {
 /// Zero-allocation streaming callback parser over all rows in all blocks.
 ///
 /// The callback receives `(&Schema, row_index, raw_line_bytes)`.
-pub fn for_each_row<'a, F>(input: &'a [u8], strict: bool, mut on_row: F) -> Result<()>
+pub fn for_each_row<'a, F>(input: &'a [u8], strict: bool, mut on_row: F) -> Result<()> // NOSONAR - S3776: hot-path streaming parser
 where
     F: FnMut(&Schema, usize, &'a [u8]) -> Result<()>,
 {
@@ -775,7 +775,7 @@ fn parse_block_rows_borrowed<'a>(
     }
 }
 
-fn parse_v1_block_rows_delim<'a, const DELIM: u8>(
+fn parse_v1_block_rows_delim<'a, const DELIM: u8>( // NOSONAR - S3776: hot-path v1 row parser
     input: &'a [u8],
     pos: &mut usize,
     schema: &Schema,

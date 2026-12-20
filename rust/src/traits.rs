@@ -64,9 +64,9 @@ pub trait AxonField<'a>: Sized {
 /// Trait for structs that can be serialized to AXON rows without reflection.
 pub trait AxonWrite {
     /// Default AXON schema block name (for example `"Employee"`).
-    const SCHEMA_NAME: &'static str;
+    const SCHEMA_NAME: &str;
     /// Compile-time header field list suffix including parens and trailing `\n` (e.g. `b"(id:I,name:S)\n"`).
-    const FIELDS_SUFFIX: &'static [u8];
+    const FIELDS_SUFFIX: &[u8];
     /// Number of serialized columns.
     const FIELD_COUNT: usize;
     /// Compile-time estimated bytes per row for upfront `Vec::with_capacity`.

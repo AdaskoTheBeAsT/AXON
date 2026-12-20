@@ -39,9 +39,11 @@ internal static class AxonTypeSchemaHelper
             || u.IsEnum;
     }
 
+#pragma warning disable S3776 // Reflection collection classifier checks array, generic interfaces, and non-generic IEnumerable.
     public static bool IsCollectionType(
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type type,
         out Type? elementType)
+#pragma warning restore S3776
     {
         if (type == typeof(string) || type == typeof(byte[]))
         {

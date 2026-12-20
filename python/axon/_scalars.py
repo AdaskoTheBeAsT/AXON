@@ -6,9 +6,9 @@ from ._model import AxonError, Timestamp
 
 MIN_INT64 = -(1 << 63)
 MAX_INT64 = (1 << 63) - 1
-INTEGER = re.compile(r"[+-]?[0-9]+")
-_RELATIVE_TIME = re.compile(r"([+-]?[0-9]+)\+([+-]?[0-9]+)")
-_FRACTION = re.compile(r"[0-9]{2}:?[0-9]{2}:?[0-9]{2}[.,]([0-9]{7,})")
+INTEGER = re.compile(r"[+-]?\d+", re.ASCII)
+_RELATIVE_TIME = re.compile(r"([+-]?\d+)\+([+-]?\d+)", re.ASCII)
+_FRACTION = re.compile(r"\d{2}:?\d{2}:?\d{2}[.,](\d{7,})", re.ASCII)
 _SECONDS_PER_DAY = 86_400
 
 
@@ -73,7 +73,7 @@ def parse_base_date(text: str) -> datetime:
     return datetime(int(text[:4]), int(text[4:6]), int(text[6:]), tzinfo=UTC)
 
 
-def parse_timestamp(text: str, base: datetime | None) -> datetime | Timestamp:
+def parse_timestamp(text: str, base: datetime | None) -> datetime | Timestamp:  # NOSONAR - S3776: multi-format timestamp parser
     if base is not None:
         if match := _RELATIVE_TIME.fullmatch(text):
             return base + timedelta(days=int(match[1]), seconds=int(match[2]))

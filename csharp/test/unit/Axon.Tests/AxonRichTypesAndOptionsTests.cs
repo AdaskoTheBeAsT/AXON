@@ -42,7 +42,9 @@ public class AxonRichTypesAndOptionsTests
                 Span = new TimeSpan(1, 2, 3, 4, 500),
                 Id = Guid.Parse("12345678-90ab-cdef-1234-567890abcdef"),
                 Ch = 'Z',
+#pragma warning disable S1075 // Fixed test URI fixture for Uri serialization round-trip.
                 Link = new Uri("https://example.com/path?a=1&b=2"),
+#pragma warning restore S1075
                 Status = SampleStatus.Active,
                 OptStatus = SampleStatus.Archived,
             },

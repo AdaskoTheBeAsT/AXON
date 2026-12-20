@@ -237,7 +237,7 @@ fn format_latency(us: f64) -> String {
     }
 }
 
-fn run_scenario<T, F>(
+fn run_scenario<T, F>( // NOSONAR - S3776: benchmark harness loop
     name: &str,
     threads: usize,
     retain_per_thread: usize,

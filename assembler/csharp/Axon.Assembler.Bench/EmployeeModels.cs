@@ -58,13 +58,19 @@ public partial struct EmployeeUtf8StructSg
 
 public struct EmployeeUtf8Struct
 {
-    public int Id;
-    public Utf8String Name;
-    public Utf8String Email;
-    public Utf8String Department;
-    public decimal Salary;
-    public int YearsExperience;
-    public bool Active;
+    public int Id { get; set; }
+
+    public Utf8String Name { get; set; }
+
+    public Utf8String Email { get; set; }
+
+    public Utf8String Department { get; set; }
+
+    public decimal Salary { get; set; }
+
+    public int YearsExperience { get; set; }
+
+    public bool Active { get; set; }
 }
 
 internal static class EmployeeDataset
@@ -92,7 +98,9 @@ internal static class EmployeeDataset
         EmployeeUtf8Struct[] StructRows,
         EmployeeUtf8StructSg[] StructSgRows) Generate(int count = 1000, int seed = 42)
     {
+#pragma warning disable S2245 // Deterministic seeded PRNG for reproducible benchmark data.
         var random = new Random(seed);
+#pragma warning restore S2245
         var stringRows = new List<EmployeeSg>(count);
         var utf8Rows = new List<EmployeeUtf8Sg>(count);
         var structRows = new EmployeeUtf8Struct[count];

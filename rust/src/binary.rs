@@ -641,7 +641,7 @@ where
         flags |= COL_FLAG_HAS_NULLS;
     }
     if uniform {
-        let k = uniform_kind.unwrap_or(TimestampKind::Utc) as u8;
+        let k = uniform_kind.unwrap_or(TimestampKind::Utc) as u8; // NOSONAR - S4325: TimestampKind discriminant cast to u8 is required
         flags |= COL_FLAG_UNIFORM_DT_KIND | ((k & 0x03) << DT_KIND_SHIFT);
     }
     if whole_seconds {

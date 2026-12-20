@@ -316,7 +316,7 @@ def _read_values(reader: _Reader, kind: int, flags: int, count: int) -> Sequence
     return values
 
 
-def _read_frame(data: bytes) -> Document:
+def _read_frame(data: bytes) -> Document:  # NOSONAR - S3776: binary frame decoder
     envelope = _Reader(data)
     if envelope.byte() != _VERSION:
         raise AxonError("Expected an AXON Binary v3 frame")

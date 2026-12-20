@@ -1,5 +1,10 @@
 const MS_PER_DAY = 86_400_000;
 
+/** Returns the UTF-16 code unit at `index` for hot-path ASCII byte scanning. */
+export function charCode(s: string, index: number): number {
+  return s.charCodeAt(index); // NOSONAR - S7758: intentional UTF-16 code-unit scan for ASCII delimiters/digits
+}
+
 const POW10 = [
   1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14,
   1e15,
@@ -12,7 +17,9 @@ for (let i = 0; i < 100; i++) {
 
 const DIGITS_3: string[] = new Array(1000);
 for (let i = 0; i < 1000; i++) {
-  DIGITS_3[i] = i < 10 ? '00' + i : i < 100 ? '0' + i : String(i);
+  if (i < 10) DIGITS_3[i] = '00' + i;
+  else if (i < 100) DIGITS_3[i] = '0' + i;
+  else DIGITS_3[i] = String(i);
 }
 
 /**
@@ -23,7 +30,7 @@ export function parseIntRange(s: string, start: number, end: number): number {
 
   let i = start;
   let neg = false;
-  const first = s.charCodeAt(i);
+  const first = charCode(s, i);
   if (first === 45) {
     // '-'
     neg = true;
@@ -35,7 +42,7 @@ export function parseIntRange(s: string, start: number, end: number): number {
 
   let acc = 0;
   while (i < end) {
-    const d = s.charCodeAt(i) - 48;
+    const d = charCode(s, i) - 48;
     if (d < 0 || d > 9) {
       return Number(s.slice(start, end));
     }
@@ -57,7 +64,7 @@ export function parseFloatRange(s: string, start: number, end: number): number {
 
   let i = start;
   let neg = false;
-  const c0 = s.charCodeAt(i);
+  const c0 = charCode(s, i);
   if (c0 === 45) {
     neg = true;
     i++;
@@ -70,7 +77,7 @@ export function parseFloatRange(s: string, start: number, end: number): number {
   let digits = 0;
 
   while (i < end) {
-    const c = s.charCodeAt(i);
+    const c = charCode(s, i);
     if (c >= 48 && c <= 57) {
       mantissa = mantissa * 10 + (c - 48);
       digits++;
@@ -95,53 +102,53 @@ export function parseFloatRange(s: string, start: number, end: number): number {
  * Parses an ISO-8601 UTC timestamp (`YYYY-MM-DD[T| ]HH:mm:ss[.fff][Z]`) directly via `Date.UTC`
  * without allocating substrings. Falls back to `new Date(slice)` for exotic formats.
  */
-export function parseIsoDateRange(s: string, start: number, end: number): Date {
+export function parseIsoDateRange(s: string, start: number, end: number): Date { // NOSONAR - S3776: hot-path zero-alloc ISO-8601 parser
   const len = end - start;
   if (
     len >= 10 &&
-    s.charCodeAt(start + 4) === 45 &&
-    s.charCodeAt(start + 7) === 45
+    charCode(s, start + 4) === 45 &&
+    charCode(s, start + 7) === 45
   ) {
     const y =
-      (s.charCodeAt(start) - 48) * 1000 +
-      (s.charCodeAt(start + 1) - 48) * 100 +
-      (s.charCodeAt(start + 2) - 48) * 10 +
-      (s.charCodeAt(start + 3) - 48);
-    const mo = (s.charCodeAt(start + 5) - 48) * 10 + (s.charCodeAt(start + 6) - 48);
-    const da = (s.charCodeAt(start + 8) - 48) * 10 + (s.charCodeAt(start + 9) - 48);
+      (charCode(s, start) - 48) * 1000 +
+      (charCode(s, start + 1) - 48) * 100 +
+      (charCode(s, start + 2) - 48) * 10 +
+      (charCode(s, start + 3) - 48);
+    const mo = (charCode(s, start + 5) - 48) * 10 + (charCode(s, start + 6) - 48);
+    const da = (charCode(s, start + 8) - 48) * 10 + (charCode(s, start + 9) - 48);
 
     if (len === 10) {
       return new Date(Date.UTC(y, mo - 1, da));
     }
 
-    const sep = s.charCodeAt(start + 10);
+    const sep = charCode(s, start + 10);
     if (
       len >= 19 &&
       (sep === 84 || sep === 32) &&
-      s.charCodeAt(start + 13) === 58 &&
-      s.charCodeAt(start + 16) === 58
+      charCode(s, start + 13) === 58 &&
+      charCode(s, start + 16) === 58
     ) {
-      const hh = (s.charCodeAt(start + 11) - 48) * 10 + (s.charCodeAt(start + 12) - 48);
-      const mm = (s.charCodeAt(start + 14) - 48) * 10 + (s.charCodeAt(start + 15) - 48);
-      const ss = (s.charCodeAt(start + 17) - 48) * 10 + (s.charCodeAt(start + 18) - 48);
+      const hh = (charCode(s, start + 11) - 48) * 10 + (charCode(s, start + 12) - 48);
+      const mm = (charCode(s, start + 14) - 48) * 10 + (charCode(s, start + 15) - 48);
+      const ss = (charCode(s, start + 17) - 48) * 10 + (charCode(s, start + 18) - 48);
 
       let idx = start + 19;
       let ms = 0;
-      if (idx < end && s.charCodeAt(idx) === 46) {
+      if (idx < end && charCode(s, idx) === 46) {
         idx++;
         let weight = 100;
         while (idx < end) {
-          const d = s.charCodeAt(idx) - 48;
+          const d = charCode(s, idx) - 48;
           if (d < 0 || d > 9) break;
           if (weight >= 1) {
             ms += d * weight;
-            weight = (weight / 10) | 0;
+            weight = Math.trunc(weight / 10);
           }
           idx++;
         }
       }
 
-      if (idx === end || (idx === end - 1 && s.charCodeAt(idx) === 90)) {
+      if (idx === end || (idx === end - 1 && charCode(s, idx) === 90)) {
         return new Date(Date.UTC(y, mo - 1, da, hh, mm, ss, ms));
       }
     }
@@ -153,7 +160,7 @@ export function parseIsoDateRange(s: string, start: number, end: number): Date {
 /**
  * Parses either an ISO-8601 timestamp or a compact `@yyMMdd` relative timestamp (`days`, `days+sec`, `yyMMdd`, `yyMMddHHmmss`).
  */
-export function parseTimestampRange(
+export function parseTimestampRange( // NOSONAR - S3776: hot-path relative/compact timestamp parser
   s: string,
   start: number,
   end: number,
@@ -166,7 +173,7 @@ export function parseTimestampRange(
       let plusIdx = -1;
       let allRel = true;
       for (let i = start; i < end; i++) {
-        const c = s.charCodeAt(i);
+        const c = charCode(s, i);
         if (c === 43 && i > start && plusIdx < 0) {
           plusIdx = i;
         } else if (c === 45 && i === start) {
@@ -182,7 +189,7 @@ export function parseTimestampRange(
           const secs = parseIntRange(s, plusIdx + 1, end);
           return new Date(baseDateMs + days * MS_PER_DAY + secs * 1000);
         }
-        if (len <= 5 || s.charCodeAt(start) === 45) {
+        if (len <= 5 || charCode(s, start) === 45) {
           const days = parseIntRange(s, start, end);
           return new Date(baseDateMs + days * MS_PER_DAY);
         }
@@ -193,23 +200,23 @@ export function parseTimestampRange(
     if (len === 6 || len === 12) {
       let allDigits = true;
       for (let i = start; i < end; i++) {
-        const c = s.charCodeAt(i);
+        const c = charCode(s, i);
         if (c < 48 || c > 57) {
           allDigits = false;
           break;
         }
       }
       if (allDigits) {
-        const yy = (s.charCodeAt(start) - 48) * 10 + (s.charCodeAt(start + 1) - 48);
-        const mo = (s.charCodeAt(start + 2) - 48) * 10 + (s.charCodeAt(start + 3) - 48);
-        const da = (s.charCodeAt(start + 4) - 48) * 10 + (s.charCodeAt(start + 5) - 48);
+        const yy = (charCode(s, start) - 48) * 10 + (charCode(s, start + 1) - 48);
+        const mo = (charCode(s, start + 2) - 48) * 10 + (charCode(s, start + 3) - 48);
+        const da = (charCode(s, start + 4) - 48) * 10 + (charCode(s, start + 5) - 48);
         const year = yy >= 70 ? 1900 + yy : 2000 + yy;
         if (len === 6) {
           return new Date(Date.UTC(year, mo - 1, da));
         }
-        const hh = (s.charCodeAt(start + 6) - 48) * 10 + (s.charCodeAt(start + 7) - 48);
-        const mm = (s.charCodeAt(start + 8) - 48) * 10 + (s.charCodeAt(start + 9) - 48);
-        const ss = (s.charCodeAt(start + 10) - 48) * 10 + (s.charCodeAt(start + 11) - 48);
+        const hh = (charCode(s, start + 6) - 48) * 10 + (charCode(s, start + 7) - 48);
+        const mm = (charCode(s, start + 8) - 48) * 10 + (charCode(s, start + 9) - 48);
+        const ss = (charCode(s, start + 10) - 48) * 10 + (charCode(s, start + 11) - 48);
         return new Date(Date.UTC(year, mo - 1, da, hh, mm, ss));
       }
     }
@@ -227,7 +234,7 @@ export function formatIsoUtcFast(d: Date): string {
   if (y < 0 || y > 9999) {
     return d.toISOString();
   }
-  const yHi = (y / 100) | 0;
+  const yHi = Math.trunc(y / 100);
   const yLo = y - yHi * 100;
   return (
     DIGITS_2[yHi] +
@@ -268,8 +275,8 @@ export function formatStringFast(
     return isOnly ? '""' : '';
   }
 
-  const c0 = s.charCodeAt(0);
-  const cLast = s.charCodeAt(len - 1);
+  const c0 = charCode(s, 0);
+  const cLast = charCode(s, len - 1);
 
   // Special values that must be quoted so they round-trip unambiguously
   if (
@@ -281,12 +288,7 @@ export function formatStringFast(
     return quoteAndEscape(s, delimCode);
   }
 
-  const re =
-    delimCode === 124
-      ? RE_PIPE_ESC
-      : delimCode === 44
-        ? RE_COMMA_ESC
-        : RE_TAB_ESC;
+  const re = getEscapeRegex(delimCode);
 
   if (re.test(s)) {
     return escapeBackslash(s, delimCode, 0);
@@ -296,24 +298,22 @@ export function formatStringFast(
 }
 
 export function getEscapeRegex(delimCode: number): RegExp {
-  return delimCode === 124
-    ? RE_PIPE_ESC
-    : delimCode === 44
-      ? RE_COMMA_ESC
-      : RE_TAB_ESC;
+  if (delimCode === 124) return RE_PIPE_ESC;
+  if (delimCode === 44) return RE_COMMA_ESC;
+  return RE_TAB_ESC;
 }
 
 function escapeBackslash(s: string, delimCode: number, firstSpecial: number): string {
   let out = s.slice(0, firstSpecial);
   const len = s.length;
   for (let i = firstSpecial; i < len; i++) {
-    const c = s.charCodeAt(i);
+    const c = charCode(s, i);
     if (c === 92) out += '\\\\';
-    else if (c === delimCode) out += '\\' + String.fromCharCode(delimCode);
-    else if (c === 10) out += '\\n';
-    else if (c === 13) out += '\\r';
-    else if (c === 9) out += '\\t';
-    else if (c === 34) out += '\\"';
+    else if (c === delimCode) out += '\\' + String.fromCodePoint(delimCode);
+    else if (c === 10) out += String.raw`\n`;
+    else if (c === 13) out += String.raw`\r`;
+    else if (c === 9) out += String.raw`\t`;
+    else if (c === 34) out += String.raw`\"`;
     else out += s[i];
   }
   return out;
@@ -323,13 +323,13 @@ function quoteAndEscape(s: string, delimCode: number): string {
   let out = '"';
   const len = s.length;
   for (let i = 0; i < len; i++) {
-    const c = s.charCodeAt(i);
+    const c = charCode(s, i);
     if (c === 92) out += '\\\\';
-    else if (c === 34) out += '\\"';
-    else if (c === 10) out += '\\n';
-    else if (c === 13) out += '\\r';
-    else if (c === 9) out += '\\t';
-    else if (c === delimCode) out += '\\' + String.fromCharCode(delimCode);
+    else if (c === 34) out += String.raw`\"`;
+    else if (c === 10) out += String.raw`\n`;
+    else if (c === 13) out += String.raw`\r`;
+    else if (c === 9) out += String.raw`\t`;
+    else if (c === delimCode) out += '\\' + String.fromCodePoint(delimCode);
     else out += s[i];
   }
   return out + '"';
@@ -338,20 +338,20 @@ function quoteAndEscape(s: string, delimCode: number): string {
 /**
  * Unescapes an AXON cell slice containing quotes or escape sequences.
  */
-export function unescapeCell(raw: string): string {
+export function unescapeCell(raw: string): string { // NOSONAR - S3776: hot-path cell unescaper
   let out = '';
   let i = 0;
   let end = raw.length;
-  if (end >= 2 && raw.charCodeAt(0) === 34 && raw.charCodeAt(end - 1) === 34) {
+  if (end >= 2 && charCode(raw, 0) === 34 && charCode(raw, end - 1) === 34) {
     i = 1;
     end--;
   }
   let segStart = i;
   while (i < end) {
-    const c = raw.charCodeAt(i);
+    const c = charCode(raw, i);
     if (c === 92 && i + 1 < end) {
       if (i > segStart) out += raw.slice(segStart, i);
-      const next = raw.charCodeAt(i + 1);
+      const next = charCode(raw, i + 1);
       if (next === 110) out += '\n';
       else if (next === 116) out += '\t';
       else if (next === 114) out += '\r';

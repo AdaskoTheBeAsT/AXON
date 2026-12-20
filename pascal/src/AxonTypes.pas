@@ -331,7 +331,9 @@ end;
 
 procedure TAxonStringBuf.AppendStr(const S: string);
 var
-  SLen, NewLen, NewCap: Integer;
+  SLen: Integer;
+  NewLen: Integer;
+  NewCap: Integer;
 begin
   SLen := Length(S);
   if SLen = 0 then
@@ -407,7 +409,8 @@ end;
 
 function AxonTrimAscii(const S: string): string;
 var
-  StartIdx, EndIdx: Integer;
+  StartIdx: Integer;
+  EndIdx: Integer;
 begin
   StartIdx := 1;
   EndIdx := Length(S);
@@ -436,7 +439,8 @@ end;
 
 function AxonUnescapeString(const S: string): string;
 var
-  I, N: Integer;
+  I: Integer;
+  N: Integer;
   Buf: TAxonStringBuf;
 begin
   if Pos('\', S) = 0 then
@@ -463,7 +467,8 @@ end;
 
 function AxonUnescapeQuotedString(const S: string): string;
 var
-  I, N: Integer;
+  I: Integer;
+  N: Integer;
   Buf: TAxonStringBuf;
 begin
   N := Length(S);
@@ -495,7 +500,8 @@ end;
 
 function AxonUnixMillisToDateTime(Ms: Int64): TDateTime;
 var
-  Days, RemMs: Int64;
+  Days: Int64;
+  RemMs: Int64;
 begin
   Days := Ms div AxonMSecsPerDay;
   RemMs := Ms mod AxonMSecsPerDay;
@@ -509,7 +515,13 @@ end;
 
 function AxonFormatTimestampUtc(DT: TDateTime): string;
 var
-  Y, Mo, D, H, Mi, S, Ms: Word;
+  Y: Word;
+  Mo: Word;
+  D: Word;
+  H: Word;
+  Mi: Word;
+  S: Word;
+  Ms: Word;
   Frac: string;
 begin
   DecodeDateTime(DT, Y, Mo, D, H, Mi, S, Ms);
@@ -527,7 +539,8 @@ end;
 
 function TryParse2Digits(const S: string; Offset: Integer; out Val: Integer): Boolean;
 var
-  C0, C1: Char;
+  C0: Char;
+  C1: Char;
 begin
   if (Offset < 1) or (Offset + 1 > Length(S)) then
   begin
@@ -549,7 +562,8 @@ end;
 
 function TryParse4Digits(const S: string; Offset: Integer; out Val: Integer): Boolean;
 var
-  Hi2, Lo2: Integer;
+  Hi2: Integer;
+  Lo2: Integer;
 begin
   if TryParse2Digits(S, Offset, Hi2) and TryParse2Digits(S, Offset + 2, Lo2) then
   begin
@@ -565,7 +579,9 @@ end;
 
 function AxonTryParseBaseDate(const S: string; out BaseDate: TDateTime): Boolean;
 var
-  Year, Month, Day: Integer;
+  Year: Integer;
+  Month: Integer;
+  Day: Integer;
 begin
   BaseDate := 0.0;
   Result := False;
@@ -592,10 +608,19 @@ begin
   Result := True;
 end;
 
-function TryParseCompactTimeOfDay(const S: string; BaseDate: TDateTime; out DT: TDateTime): Boolean;
+function TryParseCompactTimeOfDay(const S: string; BaseDate: TDateTime; out DT: TDateTime): Boolean; // NOSONAR
 var
-  H, Mi, Sec, PosIdx, N, Ms, Scale, Digits: Integer;
-  Y, Mo, D: Word;
+  H: Integer;
+  Mi: Integer;
+  Sec: Integer;
+  PosIdx: Integer;
+  N: Integer;
+  Ms: Integer;
+  Scale: Integer;
+  Digits: Integer;
+  Y: Word;
+  Mo: Word;
+  D: Word;
 begin
   DT := 0.0;
   Result := False;
@@ -638,10 +663,23 @@ begin
   Result := True;
 end;
 
-function TryParseIso8601(const S: string; out DT: TDateTime): Boolean;
+function TryParseIso8601(const S: string; out DT: TDateTime): Boolean; // NOSONAR
 var
-  N, Year, Month, Day, H, Mi, Sec, Ms, PosIdx, Scale, Digits: Integer;
-  TzSign, TzH, TzM, OffsetMins: Integer;
+  N: Integer;
+  Year: Integer;
+  Month: Integer;
+  Day: Integer;
+  H: Integer;
+  Mi: Integer;
+  Sec: Integer;
+  Ms: Integer;
+  PosIdx: Integer;
+  Scale: Integer;
+  Digits: Integer;
+  TzSign: Integer;
+  TzH: Integer;
+  TzM: Integer;
+  OffsetMins: Integer;
 begin
   DT := 0.0;
   Result := False;
@@ -723,10 +761,17 @@ begin
   Result := True;
 end;
 
-function AxonTryParseTimestamp(const S: string; HasBaseDate: Boolean;
+function AxonTryParseTimestamp(const S: string; HasBaseDate: Boolean; // NOSONAR
   BaseDate: TDateTime; out DT: TDateTime): Boolean;
 var
-  PlusIdx, DaysInt, Y, Mo, D, H, Mi, Sec: Integer;
+  PlusIdx: Integer;
+  DaysInt: Integer;
+  Y: Integer;
+  Mo: Integer;
+  D: Integer;
+  H: Integer;
+  Mi: Integer;
+  Sec: Integer;
   SecPart: Int64;
   CompactDT: TDateTime;
 begin
@@ -738,41 +783,35 @@ begin
   if HasBaseDate then
   begin
     // HH:mm:ss[.fff][Z]
-    if (Length(S) >= 8) and (S[3] = ':') and (S[6] = ':') then
+    if (Length(S) >= 8) and (S[3] = ':') and (S[6] = ':') and
+       TryParseCompactTimeOfDay(S, BaseDate, DT) then
     begin
-      if TryParseCompactTimeOfDay(S, BaseDate, DT) then
-      begin
-        Result := True;
-        Exit;
-      end;
+      Result := True;
+      Exit;
     end;
 
     // days+secs (e.g. "0+3600", "2+45000")
     PlusIdx := Pos('+', S);
-    if PlusIdx > 1 then
+    if (PlusIdx > 1) and
+       TryStrToInt(Copy(S, 1, PlusIdx - 1), DaysInt) and
+       AxonTryParseSignedInt64(Copy(S, PlusIdx + 1, Length(S) - PlusIdx), SecPart) then
     begin
-      if TryStrToInt(Copy(S, 1, PlusIdx - 1), DaysInt) and
-         AxonTryParseSignedInt64(Copy(S, PlusIdx + 1, Length(S) - PlusIdx), SecPart) then
-      begin
-        DT := IncSecond(IncDay(BaseDate, DaysInt), SecPart);
-        Result := True;
-        Exit;
-      end;
+      DT := IncSecond(IncDay(BaseDate, DaysInt), SecPart);
+      Result := True;
+      Exit;
     end;
 
     // 12-digit compact yyMMddHHmmss (check before TryStrToInt for years 2000-2002)
-    if Length(S) = 12 then
+    if (Length(S) = 12) and
+       TryParse2Digits(S, 1, Y) and TryParse2Digits(S, 3, Mo) and
+       TryParse2Digits(S, 5, D) and TryParse2Digits(S, 7, H) and
+       TryParse2Digits(S, 9, Mi) and TryParse2Digits(S, 11, Sec) and
+       (Mo >= 1) and (Mo <= 12) and (H < 24) and (Mi < 60) and (Sec < 60) and
+       (D >= 1) and (D <= DaysInAMonth(Word(2000 + Y), Word(Mo))) then
     begin
-      if TryParse2Digits(S, 1, Y) and TryParse2Digits(S, 3, Mo) and
-         TryParse2Digits(S, 5, D) and TryParse2Digits(S, 7, H) and
-         TryParse2Digits(S, 9, Mi) and TryParse2Digits(S, 11, Sec) and
-         (Mo >= 1) and (Mo <= 12) and (H < 24) and (Mi < 60) and (Sec < 60) and
-         (D >= 1) and (D <= DaysInAMonth(Word(2000 + Y), Word(Mo))) then
-      begin
-        DT := EncodeDateTime(Word(2000 + Y), Word(Mo), Word(D), Word(H), Word(Mi), Word(Sec), 0);
-        Result := True;
-        Exit;
-      end;
+      DT := EncodeDateTime(Word(2000 + Y), Word(Mo), Word(D), Word(H), Word(Mi), Word(Sec), 0);
+      Result := True;
+      Exit;
     end;
 
     // Plain integer days offset (or 6-digit yyMMdd date)
@@ -801,7 +840,7 @@ begin
   Result := FloatToStr(V, FS);
 end;
 
-function AxonFormatDecimalInvariant(V: Double): string;
+function AxonFormatDecimalInvariant(V: Double): string; // NOSONAR
 var
   FS: TFormatSettings;
 begin
@@ -812,18 +851,15 @@ begin
     Exit;
   end;
   Result := FloatToStr(V, FS);
-  if (Pos('E', Result) > 0) or (Pos('e', Result) > 0) then
+  if ((Pos('E', Result) > 0) or (Pos('e', Result) > 0)) and (Abs(V) < 1e15) then
   begin
-    if Abs(V) < 1e15 then
+    Result := FloatToStrF(V, ffFixed, 18, 10, FS);
+    if Pos('.', Result) > 0 then
     begin
-      Result := FloatToStrF(V, ffFixed, 18, 10, FS);
-      if Pos('.', Result) > 0 then
-      begin
-        while (Length(Result) > 1) and (Result[Length(Result)] = '0') do
-          Delete(Result, Length(Result), 1);
-        if (Length(Result) > 0) and (Result[Length(Result)] = '.') then
-          Delete(Result, Length(Result), 1);
-      end;
+      while (Length(Result) > 1) and (Result[Length(Result)] = '0') do
+        Delete(Result, Length(Result), 1);
+      if (Length(Result) > 0) and (Result[Length(Result)] = '.') then
+        Delete(Result, Length(Result), 1);
     end;
   end;
 end;

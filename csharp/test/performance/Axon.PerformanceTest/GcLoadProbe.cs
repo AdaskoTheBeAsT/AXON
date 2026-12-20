@@ -18,7 +18,9 @@ internal static class GcLoadProbe
 {
     private const int EmployeeCount = 1000;
 
+#pragma warning disable S3776 // CLI load-probe entry point orchestrates argument parsing and benchmark scenarios.
     public static void Run(string[] args)
+#pragma warning restore S3776
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
@@ -103,7 +105,12 @@ internal static class GcLoadProbe
         var gcVars = GC.GetConfigurationVariables();
         var datasEnabled = !gcVars.TryGetValue("GCDynamicAdaptationMode", out var datasObj)
             || Convert.ToInt64(datasObj, CultureInfo.InvariantCulture) != 0;
-        var datasLabel = !GCSettings.IsServerGC ? "n/a" : (datasEnabled ? "On" : "Off");
+        var datasLabel = "n/a";
+        if (GCSettings.IsServerGC)
+        {
+            datasLabel = datasEnabled ? "On" : "Off";
+        }
+
         var heapCount = gcVars.TryGetValue("GCHeapCount", out var hcObj) ? hcObj?.ToString() : "auto";
         var totalRetainedBatches = threads * retainPerThread;
         Console.WriteLine(new string('=', 138));
@@ -185,7 +192,9 @@ internal static class GcLoadProbe
                     () => new ThreadState(EmployeeCount),
                     static (state, payload, _) =>
                     {
+#pragma warning disable S8969 // Source-generated JsonTypeInfo returns nullable List<EmployeeSg>?; non-null in benchmark fixture.
                         var rows = JsonSerializer.Deserialize(payload, PerfJsonContext.Default.ListEmployeeSg)!;
+#pragma warning restore S8969
                         state.Sink ^= rows[0].Id ^ rows[^1].Id;
                         return null;
                     },
@@ -330,7 +339,9 @@ internal static class GcLoadProbe
                     () => new ThreadState(EmployeeCount),
                     static (state, payload, _) =>
                     {
+#pragma warning disable S8969 // Source-generated JsonTypeInfo returns nullable List<EmployeeSg>?; non-null in benchmark fixture.
                         var rows = JsonSerializer.Deserialize(payload, PerfJsonContext.Default.ListEmployeeSg)!;
+#pragma warning restore S8969
                         state.Sink ^= rows[0].Id ^ rows[^1].Id;
                         return rows;
                     },
@@ -440,6 +451,7 @@ internal static class GcLoadProbe
         }
     }
 
+#pragma warning disable S3776, S107 // Multi-threaded retention probe runner accepts explicit scenario parameters.
     private static ScenarioResult RunScenario(
         string name,
         int threadCount,
@@ -450,6 +462,7 @@ internal static class GcLoadProbe
         Func<ThreadState, byte[], ReadOnlyMemory<byte>, object?> work,
         byte[] payload,
         ReadOnlyMemory<byte> payloadMem)
+#pragma warning restore S3776, S107
     {
         ForceFullGc();
 

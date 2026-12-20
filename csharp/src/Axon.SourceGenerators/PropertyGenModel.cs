@@ -4,6 +4,7 @@ namespace Axon.SourceGenerators;
 
 internal sealed class PropertyGenModel : IEquatable<PropertyGenModel>
 {
+#pragma warning disable S107 // Immutable incremental source-generator model carries all extracted property metadata.
     public PropertyGenModel(
         string clrName,
         string canonicalName,
@@ -17,6 +18,7 @@ internal sealed class PropertyGenModel : IEquatable<PropertyGenModel>
         bool canSetPublic,
         bool isInitOnly,
         bool isRequired)
+#pragma warning restore S107
     {
         ClrName = clrName;
         CanonicalName = canonicalName;

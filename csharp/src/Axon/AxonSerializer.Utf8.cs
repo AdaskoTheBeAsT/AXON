@@ -313,6 +313,7 @@ public static partial class AxonSerializer
         }
     }
 
+#pragma warning disable S107 // Internal streaming line parser avoids allocating per-line parameter wrappers.
     private static bool TryHandleAsyncStreamLine<T>(
         string line,
         AxonTypeInfo<T> typeInfo,
@@ -322,6 +323,7 @@ public static partial class AxonSerializer
         ref char[]? scratch,
         StreamBlockState state,
         out T item)
+#pragma warning restore S107
     {
         item = default!;
         var span = line.AsSpan();
@@ -468,6 +470,7 @@ public static partial class AxonSerializer
         return result;
     }
 
+#pragma warning disable S107 // Hot-path UTF-8 block reader passes ref spans and cursors directly.
     private static bool ReadMatchedUtf8Block<T>(
         ReadOnlySpan<byte> utf8Input,
         ReadOnlySpan<byte> trimmedHeader,
@@ -479,6 +482,7 @@ public static partial class AxonSerializer
         List<T> result,
         ref byte[]? scratch,
         AxonStringCache? stringCache)
+#pragma warning restore S107
     {
         if (TryReadFastUtf8Block(default, utf8Input, trimmedHeader, ref pos, typeInfo, blockName, strict, firstOnly, result, ref scratch, stringCache, out var done))
         {
@@ -567,6 +571,7 @@ public static partial class AxonSerializer
         return result;
     }
 
+#pragma warning disable S107 // Hot-path UTF-8 memory block reader passes ref spans and cursors directly.
     private static bool ReadMatchedUtf8MemoryBlock<T>(
         ReadOnlyMemory<byte> utf8Memory,
         ReadOnlySpan<byte> utf8Span,
@@ -579,6 +584,7 @@ public static partial class AxonSerializer
         List<T> result,
         ref byte[]? scratch,
         AxonStringCache? stringCache)
+#pragma warning restore S107
     {
         if (TryReadFastUtf8Block(utf8Memory, utf8Span, trimmedHeader, ref pos, typeInfo, blockName, strict, firstOnly, result, ref scratch, stringCache, out var done))
         {
@@ -621,6 +627,7 @@ public static partial class AxonSerializer
         }
     }
 
+#pragma warning disable S107 // Hot-path UTF-8 fast block dispatch passes ref spans and cursors directly.
     private static bool TryReadFastUtf8Block<T>(
         ReadOnlyMemory<byte> utf8Memory,
         ReadOnlySpan<byte> utf8Span,
@@ -634,6 +641,7 @@ public static partial class AxonSerializer
         ref byte[]? scratch,
         AxonStringCache? stringCache,
         out bool done)
+#pragma warning restore S107
     {
         done = false;
         if (!TryMatchFastHeaderUtf8(trimmedHeader, typeInfo, blockName, out var expectedRowCount, out var delimiter, out var nameUtf8))
@@ -756,6 +764,7 @@ public static partial class AxonSerializer
         return totalWritten;
     }
 
+#pragma warning disable S107 // Zero-GC span-target UTF-8 block reader passes spans directly.
     private static int ReadMatchedUtf8BlockToSpan<T>(
         ReadOnlyMemory<byte> utf8Memory,
         ReadOnlySpan<byte> utf8Span,
@@ -767,6 +776,7 @@ public static partial class AxonSerializer
         bool strict,
         ref byte[]? scratch,
         AxonStringCache? stringCache)
+#pragma warning restore S107
     {
         if (TryMatchFastHeaderUtf8(trimmedHeader, typeInfo, blockName, out var expectedRowCount, out var delimiter, out var nameUtf8))
         {
@@ -789,6 +799,7 @@ public static partial class AxonSerializer
         return ReadSchemaUtf8BlockToSpan(utf8Memory, utf8Span, trimmedHeader, ref pos, destination, typeInfo, blockName, strict, ref scratch, stringCache);
     }
 
+#pragma warning disable S107 // Zero-GC schema-mapped UTF-8 block reader passes spans directly.
     private static int ReadSchemaUtf8BlockToSpan<T>(
         ReadOnlyMemory<byte> utf8Memory,
         ReadOnlySpan<byte> utf8Span,
@@ -800,6 +811,7 @@ public static partial class AxonSerializer
         bool strict,
         ref byte[]? scratch,
         AxonStringCache? stringCache)
+#pragma warning restore S107
     {
         var schema = ParseCompactHeaderUtf8(trimmedHeader, strict);
         if (blockName is not null && !schema.Name.Equals(blockName, StringComparison.OrdinalIgnoreCase))
@@ -1023,6 +1035,7 @@ public static partial class AxonSerializer
         }
     }
 
+#pragma warning disable S3776, S107 // Hot-path v2 UTF-8 row loop passes spans and state directly.
     private static int ReadV2Utf8BlockRows<T>(
         ReadOnlyMemory<byte> utf8Memory,
         ReadOnlySpan<byte> utf8Input,
@@ -1034,6 +1047,7 @@ public static partial class AxonSerializer
         bool firstOnly,
         List<T> result,
         AxonStringCache? stringCache)
+#pragma warning restore S3776, S107
     {
         AxonV2Utf8Decoder? direct = null;
         if (columnMap is null && schema.Delimiter is ',' or '|' or '\t'
@@ -1089,6 +1103,7 @@ public static partial class AxonSerializer
         return blockRows;
     }
 
+#pragma warning disable S107 // Hot-path v2 single-line decoder passes spans and scratch directly.
     private static T ReadV2SingleUtf8Line<T>(
         ReadOnlySpan<byte> rawUtf8Line,
         AxonV2Decoder.AxonV2RowState state,
@@ -1098,6 +1113,7 @@ public static partial class AxonSerializer
         bool strict,
         ref char[]? charScratch,
         AxonStringCache? stringCache)
+#pragma warning restore S107
     {
         if (rawUtf8Line.Length <= 512)
         {
@@ -1224,6 +1240,7 @@ public static partial class AxonSerializer
         buffered = rem;
     }
 
+#pragma warning disable S107 // Streaming UTF-8 chunk processor passes scratch buffers by ref.
     private static int ProcessStreamedUtf8Lines<T>(
         ReadOnlySpan<byte> data,
         bool isEof,
@@ -1235,6 +1252,7 @@ public static partial class AxonSerializer
         ref char[]? charScratch,
         AxonStringCache? stringCache,
         StreamBlockState state)
+#pragma warning restore S107
     {
         var pos = 0;
         while (pos < data.Length)
@@ -1261,6 +1279,7 @@ public static partial class AxonSerializer
         return pos;
     }
 
+#pragma warning disable S107 // Streaming UTF-8 line processor passes scratch buffers by ref.
     private static void ProcessSingleStreamedUtf8Line<T>(
         ReadOnlySpan<byte> line,
         AxonTypeInfo<T> typeInfo,
@@ -1271,6 +1290,7 @@ public static partial class AxonSerializer
         ref char[]? charScratch,
         AxonStringCache? stringCache,
         StreamBlockState state)
+#pragma warning restore S107
     {
         if (strict)
         {

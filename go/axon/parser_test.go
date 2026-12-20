@@ -103,7 +103,7 @@ func TestV1(t *testing.T) {
 	}
 }
 
-func TestV2CompactLlm(t *testing.T) {
+func TestV2CompactLlm(t *testing.T) { // NOSONAR - S3776: comprehensive v2 integration test
 	// Manual v2 syntax covering bare header, curly braces, v2@yyMMdd, I+, T+, [dict], =default, ^, HH:mm:ss
 	manual := "Events[4,v2@250301]{id:I+,name:S,dept:S[Eng,Ops]?=0,active:B=1,ts:T+}\n" +
 		"100,Alice,,1,08:00:00\n" +

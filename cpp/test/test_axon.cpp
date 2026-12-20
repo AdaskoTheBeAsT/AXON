@@ -3,7 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <iomanip>
+#include <format>
 #include <iostream>
 #include <random>
 #include <sstream>
@@ -13,19 +13,27 @@
 
 namespace {
 
-int g_passed = 0;
-int g_failed = 0;
+struct TestStats {
+    int passed = 0;
+    int failed = 0;
+};
+
+TestStats& test_stats() noexcept {
+    static TestStats stats;
+    return stats;
+}
 
 void check_impl(bool cond, const char* expr, int line) {
+    auto& stats = test_stats();
     if (cond) {
-        ++g_passed;
+        ++stats.passed;
     } else {
-        ++g_failed;
+        ++stats.failed;
         std::cerr << "[FAIL] line " << line << ": " << expr << "\n";
     }
 }
 
-#define CHECK(expr) check_impl(static_cast<bool>(expr), #expr, __LINE__)
+#define CHECK(expr) check_impl(static_cast<bool>(expr), #expr, __LINE__) // NOSONAR - S6190: macro stringifies assertion expression
 
 bool approx_eq(double a, double b, double eps = 1e-9) {
     return std::abs(a - b) <= eps;
@@ -309,7 +317,7 @@ void test_binary_v3_wire_format_and_interop() {
         },
         {
             {"id", int64_t{995}},
-            {"code", std::string("ORD-3-\xC3\xA9")},  // UTF-8 é
+            {"code", std::string("ORD-3-\xC3\xA9")},  // NOSONAR - S7040: bounded escape syntax requires C++23 (project targets C++20)
             {"amount", std::monostate{}},
             {"weight", 0.0},
             {"paid", std::monostate{}},
@@ -394,23 +402,23 @@ void test_binary_v3_wire_format_and_interop() {
 
         // col 0: id (Int32, DELTA_ENCODED)
         push_str("id");
-        wire.push_back(static_cast<uint8_t>(axon::BinaryTypeKind::Int32));
+        wire.push_back(static_cast<uint8_t>(axon::BinaryTypeKind::Int32)); // NOSONAR - S7035: std::to_underlying requires C++23
         wire.push_back(axon::COL_FLAG_DELTA_ENCODED);
 
         // col 1: score (Float, 0)
         push_str("score");
-        wire.push_back(static_cast<uint8_t>(axon::BinaryTypeKind::Float));
+        wire.push_back(static_cast<uint8_t>(axon::BinaryTypeKind::Float)); // NOSONAR - S7035: std::to_underlying requires C++23
         wire.push_back(0x00);
 
         // col 2: flag (Boolean, 0)
         push_str("flag");
-        wire.push_back(static_cast<uint8_t>(axon::BinaryTypeKind::Boolean));
+        wire.push_back(static_cast<uint8_t>(axon::BinaryTypeKind::Boolean)); // NOSONAR - S7035: std::to_underlying requires C++23
         wire.push_back(0x00);
 
-        // col 3: ts (DateTime, DELTA | UNIFORM_DT_KIND | UTC (1<<3) | WHOLE_SECOND_TICKS)
+        // col 3: ts column with delta encoding, uniform UTC kind, and whole-second ticks
         push_str("ts");
-        wire.push_back(static_cast<uint8_t>(axon::BinaryTypeKind::DateTime));
-        wire.push_back(static_cast<uint8_t>(
+        wire.push_back(static_cast<uint8_t>(axon::BinaryTypeKind::DateTime)); // NOSONAR - S7035: std::to_underlying requires C++23
+        wire.push_back(static_cast<uint8_t>( // NOSONAR - S6022: binary wire protocol operates on uint8_t
             axon::COL_FLAG_DELTA_ENCODED | axon::COL_FLAG_UNIFORM_DT_KIND
             | (1u << axon::COL_FLAG_DT_KIND_SHIFT) | axon::COL_FLAG_WHOLE_SECOND_TICKS
         ));
@@ -424,7 +432,7 @@ void test_binary_v3_wire_format_and_interop() {
 
         // col 1 values: 2.5f, -1.25f
         for (float f : {2.5f, -1.25f}) {
-            uint32_t bits = std::bit_cast<uint32_t>(f);
+            const auto bits = std::bit_cast<uint32_t>(f);
             wire.push_back(static_cast<uint8_t>(bits & 0xFFu));
             wire.push_back(static_cast<uint8_t>((bits >> 8u) & 0xFFu));
             wire.push_back(static_cast<uint8_t>((bits >> 16u) & 0xFFu));
@@ -463,7 +471,7 @@ void test_binary_v3_wire_format_and_interop() {
         try {
             std::vector<uint8_t> bad = {0x03};
             (void)axon::AxonBinarySerializer::decode(bad);
-        } catch (const std::runtime_error&) {
+        } catch (const axon::AxonException&) {
             threw = true;
         }
         CHECK(threw);
@@ -472,7 +480,7 @@ void test_binary_v3_wire_format_and_interop() {
         try {
             std::vector<uint8_t> bad_ver = {0x99, 0x00};
             (void)axon::AxonBinarySerializer::decode(bad_ver);
-        } catch (const std::runtime_error&) {
+        } catch (const axon::AxonException&) {
             threw = true;
         }
         CHECK(threw);
@@ -546,13 +554,13 @@ void run_employee_benchmark() {
     };
 
     constexpr size_t ROW_COUNT = 1000;
-    std::mt19937 rng(42);
+    std::mt19937 rng(42); // NOSONAR - S2245: deterministic synthetic benchmark seed
     std::uniform_int_distribution<size_t> fn_dist(0, FIRST_NAMES.size() - 1);
     std::uniform_int_distribution<size_t> ln_dist(0, LAST_NAMES.size() - 1);
     std::uniform_int_distribution<size_t> dep_dist(0, DEPARTMENTS.size() - 1);
-    std::uniform_real_distribution<double> sal_dist(50000.0, 200000.0);
+    std::uniform_real_distribution sal_dist(50000.0, 200000.0);
     std::uniform_int_distribution<int64_t> exp_dist(1, 29);
-    std::uniform_real_distribution<double> act_dist(0.0, 1.0);
+    std::uniform_real_distribution act_dist(0.0, 1.0);
 
     axon::FastDataBlock fast_employees;
     fast_employees.schema_name = schema.name;
@@ -594,13 +602,10 @@ void run_employee_benchmark() {
         if (i > 0) {
             json_ss << ",";
         }
-        json_ss << "{\"id\":" << (i + 1)
-                << ",\"name\":\"" << name << "\""
-                << ",\"email\":\"" << email << "\""
-                << ",\"department\":\"" << dept << "\""
-                << ",\"salary\":" << std::fixed << std::setprecision(2) << salary
-                << ",\"years_experience\":" << yrs
-                << ",\"active\":" << (active ? "true" : "false") << "}";
+        json_ss << std::format(
+            R"({{"id":{},"name":"{}","email":"{}","department":"{}","salary":{:.2f},"years_experience":{},"active":{}}})",
+            i + 1, name, email, dept, salary, yrs, active ? "true" : "false"
+        );
     }
     json_ss << "]";
     const size_t json_bytes = json_ss.str().size();
@@ -627,7 +632,7 @@ void run_employee_benchmark() {
         CHECK(std::get<bool>(bin_dec.at(r, 6)) == std::get<bool>(fast_employees.at(r, 6)));
     }
 
-    auto bench_us = [](int warmup, int iters, auto&& fn) -> double {
+    auto bench_us = [](int warmup, int iters, auto&& fn) {
         for (int i = 0; i < warmup; ++i) {
             fn();
         }
@@ -640,77 +645,73 @@ void run_employee_benchmark() {
         return total_us / static_cast<double>(iters);
     };
 
-    volatile size_t sink = 0;
+    volatile size_t sink = 0; // NOSONAR - S3687: single-threaded benchmark DCE barrier
     constexpr int WARMUP = 20;
     constexpr int ITERS = 200;
 
-    const double v1_ser_fast_us = bench_us(WARMUP, ITERS, [&]() {
+    const double v1_ser_fast_us = bench_us(WARMUP, ITERS, [&schema, &fast_employees, &sink]() {
         auto s = axon::AxonSerializer::serialize(schema, fast_employees);
-        sink += s.size();
+        sink = sink + s.size();
     });
-    const double v1_parse_fast_us = bench_us(WARMUP, ITERS, [&]() {
+    const double v1_parse_fast_us = bench_us(WARMUP, ITERS, [&v1_payload, &sink]() {
         auto r = axon::AxonParser::parse_fast(v1_payload);
-        sink += r.data_blocks[0].row_count;
+        sink = sink + r.data_blocks[0].row_count;
     });
-    const double v1_parse_map_us = bench_us(10, 50, [&]() {
+    const double v1_parse_map_us = bench_us(10, 50, [&v1_payload, &sink]() {
         auto r = axon::AxonParser::parse(v1_payload);
-        sink += r.data_blocks[0].rows.size();
+        sink = sink + r.data_blocks[0].rows.size();
     });
 
-    const double v2_ser_fast_us = bench_us(WARMUP, ITERS, [&]() {
+    const double v2_ser_fast_us = bench_us(WARMUP, ITERS, [&schema, &fast_employees, &sink]() {
         auto s = axon::AxonSerializer::serialize_compact_llm(schema, fast_employees);
-        sink += s.size();
+        sink = sink + s.size();
     });
-    const double v2_parse_fast_us = bench_us(WARMUP, ITERS, [&]() {
+    const double v2_parse_fast_us = bench_us(WARMUP, ITERS, [&v2_payload, &sink]() {
         auto r = axon::AxonParser::parse_fast(v2_payload);
-        sink += r.data_blocks[0].row_count;
+        sink = sink + r.data_blocks[0].row_count;
     });
-    const double v2_parse_map_us = bench_us(10, 50, [&]() {
+    const double v2_parse_map_us = bench_us(10, 50, [&v2_payload, &sink]() {
         auto r = axon::AxonParser::parse(v2_payload);
-        sink += r.data_blocks[0].rows.size();
+        sink = sink + r.data_blocks[0].rows.size();
     });
 
-    const double bin_enc_fast_us = bench_us(WARMUP, ITERS, [&]() {
+    const double bin_enc_fast_us = bench_us(WARMUP, ITERS, [&schema, &fast_employees, &sink]() {
         auto b = axon::AxonBinarySerializer::encode(schema, fast_employees);
-        sink += b.size();
+        sink = sink + b.size();
     });
-    const double bin_dec_fast_us = bench_us(WARMUP, ITERS, [&]() {
+    const double bin_dec_fast_us = bench_us(WARMUP, ITERS, [&bin_payload, &sink]() {
         auto r = axon::AxonBinarySerializer::decode_fast(bin_payload);
-        sink += r.row_count;
+        sink = sink + r.row_count;
     });
-    const double bin_dec_map_us = bench_us(10, 50, [&]() {
+    const double bin_dec_map_us = bench_us(10, 50, [&bin_payload, &sink]() {
         auto r = axon::AxonBinarySerializer::decode(bin_payload);
-        sink += r.data_block.rows.size();
+        sink = sink + r.data_block.rows.size();
     });
 
     (void)map_rows;
     (void)sink;
 
-    const auto pct_vs_json = [&](size_t bytes) -> double {
+    const auto pct_vs_json = [json_bytes](size_t bytes) {
         return 100.0 * (1.0 - static_cast<double>(bytes) / static_cast<double>(json_bytes));
     };
 
     std::cout << "\n=== 1,000-Row Employee Benchmark (C++20 /O2) ===\n";
-    std::cout << std::fixed << std::setprecision(1);
     std::cout << "Payload sizes:\n";
-    std::cout << "  JSON (minified):      " << std::setw(8) << json_bytes << " bytes (baseline)\n";
-    std::cout << "  AXON v1 text:         " << std::setw(8) << v1_payload.size()
-              << " bytes (" << pct_vs_json(v1_payload.size()) << "% smaller vs JSON)\n";
-    std::cout << "  AXON v2 CompactLlm:   " << std::setw(8) << v2_payload.size()
-              << " bytes (" << pct_vs_json(v2_payload.size()) << "% smaller vs JSON)\n";
-    std::cout << "  AXON Binary v3:       " << std::setw(8) << bin_payload.size()
-              << " bytes (" << pct_vs_json(bin_payload.size()) << "% smaller vs JSON)\n";
+    std::cout << std::format("  JSON (minified):      {:8} bytes (baseline)\n", json_bytes);
+    std::cout << std::format("  AXON v1 text:         {:8} bytes ({:.1f}% smaller vs JSON)\n", v1_payload.size(), pct_vs_json(v1_payload.size()));
+    std::cout << std::format("  AXON v2 CompactLlm:   {:8} bytes ({:.1f}% smaller vs JSON)\n", v2_payload.size(), pct_vs_json(v2_payload.size()));
+    std::cout << std::format("  AXON Binary v3:       {:8} bytes ({:.1f}% smaller vs JSON)\n", bin_payload.size(), pct_vs_json(bin_payload.size()));
     std::cout << "\nv2 CompactLlm header:\n  " << v2_payload.substr(0, v2_payload.find('\n')) << "\n";
-    std::cout << "\nTimings (average over " << ITERS << " fast / 50 map iterations):\n";
-    std::cout << "  v1 serialize (fast):         " << std::setw(8) << v1_ser_fast_us << " us\n";
-    std::cout << "  v1 parse_fast:               " << std::setw(8) << v1_parse_fast_us << " us\n";
-    std::cout << "  v1 parse (std::map rows):    " << std::setw(8) << v1_parse_map_us << " us\n";
-    std::cout << "  v2 CompactLlm ser (fast):    " << std::setw(8) << v2_ser_fast_us << " us\n";
-    std::cout << "  v2 parse_fast:               " << std::setw(8) << v2_parse_fast_us << " us\n";
-    std::cout << "  v2 parse (std::map rows):    " << std::setw(8) << v2_parse_map_us << " us\n";
-    std::cout << "  Binary v3 encode (fast):     " << std::setw(8) << bin_enc_fast_us << " us\n";
-    std::cout << "  Binary v3 decode_fast:       " << std::setw(8) << bin_dec_fast_us << " us\n";
-    std::cout << "  Binary v3 decode (std::map): " << std::setw(8) << bin_dec_map_us << " us\n";
+    std::cout << std::format("\nTimings (average over {} fast / 50 map iterations):\n", ITERS);
+    std::cout << std::format("  v1 serialize (fast):         {:8.1f} us\n", v1_ser_fast_us);
+    std::cout << std::format("  v1 parse_fast:               {:8.1f} us\n", v1_parse_fast_us);
+    std::cout << std::format("  v1 parse (std::map rows):    {:8.1f} us\n", v1_parse_map_us);
+    std::cout << std::format("  v2 CompactLlm ser (fast):    {:8.1f} us\n", v2_ser_fast_us);
+    std::cout << std::format("  v2 parse_fast:               {:8.1f} us\n", v2_parse_fast_us);
+    std::cout << std::format("  v2 parse (std::map rows):    {:8.1f} us\n", v2_parse_map_us);
+    std::cout << std::format("  Binary v3 encode (fast):     {:8.1f} us\n", bin_enc_fast_us);
+    std::cout << std::format("  Binary v3 decode_fast:       {:8.1f} us\n", bin_dec_fast_us);
+    std::cout << std::format("  Binary v3 decode (std::map): {:8.1f} us\n", bin_dec_map_us);
 }
 
 } // namespace
@@ -729,6 +730,7 @@ int main() {
         return 1;
     }
 
-    std::cout << "\n=== Test Summary: " << g_passed << " passed, " << g_failed << " failed ===\n";
-    return g_failed == 0 ? 0 : 1;
+    const auto& stats = test_stats();
+    std::cout << "\n=== Test Summary: " << stats.passed << " passed, " << stats.failed << " failed ===\n";
+    return stats.failed == 0 ? 0 : 1;
 }

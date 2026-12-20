@@ -18,7 +18,7 @@ const (
 )
 
 // Serialize serializes rows using AXON v1 compact format.
-func Serialize(schema Schema, rows []map[string]any) (string, error) {
+func Serialize(schema Schema, rows []map[string]any) (string, error) { // NOSONAR - S3776: v1 text serializer
 	if schema.Name == "" {
 		return "", fmt.Errorf("schema name must not be empty")
 	}
@@ -97,7 +97,7 @@ type v2ColumnPlan struct {
 // SerializeCompactLlm serializes rows using AXON v2.0 CompactLlm format with
 // automatic @yyMMdd base date, I+/T+ delta encoding, inline [dict], =default elision,
 // ^ repeat markers, and trailing default omission.
-func SerializeCompactLlm(schema Schema, rows []map[string]any) (string, error) {
+func SerializeCompactLlm(schema Schema, rows []map[string]any) (string, error) { // NOSONAR - S3776: v2 CompactLlm serializer
 	if schema.Name == "" {
 		return "", fmt.Errorf("schema name must not be empty")
 	}
@@ -267,7 +267,7 @@ func SerializeCompactLlm(schema Schema, rows []map[string]any) (string, error) {
 	return out.String(), nil
 }
 
-func findMultiColumnBaseDate(fields []FieldDefinition, cellNull []bool, cellTime []time.Time, cellTimeValid []bool, rowCount, colCount int) (time.Time, bool) {
+func findMultiColumnBaseDate(fields []FieldDefinition, cellNull []bool, cellTime []time.Time, cellTimeValid []bool, rowCount, colCount int) (time.Time, bool) { // NOSONAR - S3776: base date planner
 	var minDate time.Time
 	found := false
 
@@ -332,7 +332,7 @@ func evaluateIntegerDelta(plan *v2ColumnPlan, col, colCount, rowCount int, cellN
 	}
 }
 
-func evaluateTimestampDelta(plan *v2ColumnPlan, col, colCount, rowCount int, cellNull []bool, cellTime []time.Time, cellTimeValid []bool, baseDate time.Time) {
+func evaluateTimestampDelta(plan *v2ColumnPlan, col, colCount, rowCount int, cellNull []bool, cellTime []time.Time, cellTimeValid []bool, baseDate time.Time) { // NOSONAR - S3776, S107: hot-path columnar delta planner
 	var baseChars, deltaChars int64
 	hasPrev := false
 	var prev time.Time
@@ -385,7 +385,7 @@ type dictEntryCount struct {
 	count int
 }
 
-func evaluateStringDictionary(plan *v2ColumnPlan, col, colCount, rowCount int, cellNull []bool, cellText []string) {
+func evaluateStringDictionary(plan *v2ColumnPlan, col, colCount, rowCount int, cellNull []bool, cellText []string) { // NOSONAR - S3776: hot-path dictionary planner
 	counts := make(map[string]int, v2MaxDictionaryEntries+1)
 	nullCount := 0
 	var rawNonNullChars int64
@@ -477,7 +477,7 @@ func evaluateStringDictionary(plan *v2ColumnPlan, col, colCount, rowCount int, c
 	}
 }
 
-func evaluateColumnDefault(plan *v2ColumnPlan, col, colCount, rowCount int, cellNull []bool, cellText []string, cellTime []time.Time, cellTimeValid []bool, baseDate time.Time, hasBaseDate bool) {
+func evaluateColumnDefault(plan *v2ColumnPlan, col, colCount, rowCount int, cellNull []bool, cellText []string, cellTime []time.Time, cellTimeValid []bool, baseDate time.Time, hasBaseDate bool) { // NOSONAR - S3776, S107: hot-path default value planner
 	counts := make(map[string]int, 16)
 	nullCount := 0
 	isTsWithBase := plan.field.Type == TypeTimestamp && hasBaseDate
@@ -525,7 +525,7 @@ func evaluateColumnDefault(plan *v2ColumnPlan, col, colCount, rowCount int, cell
 	}
 }
 
-func writeV2Header(b *strings.Builder, name string, rowCount int, delim byte, baseDate time.Time, hasBaseDate bool, plans []v2ColumnPlan) {
+func writeV2Header(b *strings.Builder, name string, rowCount int, delim byte, baseDate time.Time, hasBaseDate bool, plans []v2ColumnPlan) { // NOSONAR - S3776: v2 header formatter
 	b.WriteByte('`')
 	b.WriteString(name)
 	b.WriteByte('[')
@@ -593,7 +593,7 @@ func encodeDeltaIntCell(isNull bool, val int64, c int, isOnlyCol bool, prevInt [
 	return strconv.FormatInt(delta, 10)
 }
 
-func encodeDeltaTimestampCell(isNull bool, rawText string, dt time.Time, dtValid bool, c int, isOnlyCol bool, baseDate time.Time, prevTs []time.Time, hasPrevTs []bool, prevTsDelta []int64, hasPrevTsDelta []bool) string {
+func encodeDeltaTimestampCell(isNull bool, rawText string, dt time.Time, dtValid bool, c int, isOnlyCol bool, baseDate time.Time, prevTs []time.Time, hasPrevTs []bool, prevTsDelta []int64, hasPrevTsDelta []bool) string { // NOSONAR - S107: hot-path cell encoder
 	if isNull {
 		return "_"
 	}
@@ -621,7 +621,7 @@ func encodeDeltaTimestampCell(isNull bool, rawText string, dt time.Time, dtValid
 	return formatRelativeDate(dt, baseDate, true)
 }
 
-func encodeDictCell(r, c, colCount int, isNull bool, val string, cellNull []bool, cellText []string, plan *v2ColumnPlan) string {
+func encodeDictCell(r, c, colCount int, isNull bool, val string, cellNull []bool, cellText []string, plan *v2ColumnPlan) string { // NOSONAR - S107: hot-path dict cell encoder
 	if isNull {
 		if plan.hasDefault && plan.defaultIsNull {
 			return ""
@@ -638,7 +638,7 @@ func encodeDictCell(r, c, colCount int, isNull bool, val string, cellNull []bool
 	return strconv.Itoa(dictIdx)
 }
 
-func encodeGeneralCell(r, c, colCount int, isNull bool, rawText string, dt time.Time, dtValid bool, cellNull []bool, cellText []string, plan *v2ColumnPlan, baseDate time.Time, hasBaseDate bool, delim byte) string {
+func encodeGeneralCell(r, c, colCount int, isNull bool, rawText string, dt time.Time, dtValid bool, cellNull []bool, cellText []string, plan *v2ColumnPlan, baseDate time.Time, hasBaseDate bool, delim byte) string { // NOSONAR - S107: hot-path cell encoder
 	if isNull {
 		if plan.hasDefault && plan.defaultIsNull {
 			return ""
@@ -729,7 +729,7 @@ func escapeHeaderValue(s string) string {
 	return b.String()
 }
 
-func writeCellString(b *strings.Builder, s string, delim byte, isFirstField, isOnlyField, hasDefault bool) {
+func writeCellString(b *strings.Builder, s string, delim byte, isFirstField, isOnlyField, hasDefault bool) { // NOSONAR - S3776: hot-path cell escaper
 	needsQuote := false
 	if s == "" {
 		if hasDefault || isOnlyField {

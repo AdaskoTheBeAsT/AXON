@@ -7,6 +7,7 @@ using Microsoft.CodeAnalysis.CSharp;
 
 namespace Axon.SourceGenerators;
 
+#pragma warning disable S1192 // Code-generation templates intentionally repeat C# syntax fragments.
 internal static class CodeEmitter
 {
     public static string EmitType(TypeGenModel model)
@@ -420,6 +421,7 @@ internal static class CodeEmitter
         sb.AppendLine();
     }
 
+#pragma warning disable S3776 // Source generator template emitter handles coalesced field formatting in one pass.
     private static void EmitRowWriteBodyCoalesced(
         StringBuilder sb,
         TypeGenModel model,
@@ -427,6 +429,7 @@ internal static class CodeEmitter
         string indent,
         bool isTimeSeries,
         bool appendNewline)
+#pragma warning restore S3776
     {
         var count = model.Properties.Length;
         var isOnlyField = count == 1;

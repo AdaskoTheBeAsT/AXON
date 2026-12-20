@@ -8,6 +8,10 @@ namespace Axon.Tests;
 
 public partial class AxonUtf8StringTests
 {
+    private const string AliceName = "Alice";
+    private const string EngineeringDepartment = "Engineering";
+    private const string StartParamName = "start";
+
     [Fact]
     public void Utf8String_ValueSemantics_EqualityOrderingAndJsonRoundTrip()
     {
@@ -16,7 +20,7 @@ public partial class AxonUtf8StringTests
         empty.ByteLength.Should().Be(0);
         empty.ToString().Should().BeEmpty();
 
-        var a = Utf8String.FromString("Alice");
+        var a = Utf8String.FromString(AliceName);
         var b = Utf8String.FromUtf8("Alice"u8);
         var c = Utf8String.FromString("Bob");
 
@@ -29,8 +33,8 @@ public partial class AxonUtf8StringTests
         (c > a).Should().BeTrue();
         (a <= b).Should().BeTrue();
         (a >= b).Should().BeTrue();
-        ((string)a).Should().Be("Alice");
-        ((Utf8String)"Alice").Should().Be(a);
+        ((string)a).Should().Be(AliceName);
+        ((Utf8String)AliceName).Should().Be(a);
         Utf8String.FromNullableString(null).Should().BeNull();
         Utf8String.FromNullableString("Hi").Should().Be(Utf8String.FromString("Hi"));
 
@@ -58,7 +62,7 @@ public partial class AxonUtf8StringTests
             {
                 Id = 1,
                 Name = Utf8String.FromString("Alice Smith"),
-                Department = Utf8String.FromString("Engineering"),
+                Department = Utf8String.FromString(EngineeringDepartment),
                 Nickname = Utf8String.FromString("Ally"),
                 Salary = 123456.78m,
                 Active = true,
@@ -176,8 +180,8 @@ public partial class AxonUtf8StringTests
     {
         var items = new List<SgUtf8Employee>
         {
-            new() { Id = 1, Name = Utf8String.FromString("Alice"), Department = Utf8String.FromString("Engineering"), Nickname = Utf8String.FromString("A1"), Salary = 150000.25m, Active = true },
-            new() { Id = 2, Name = Utf8String.FromString("Łódź 🚀"), Department = Utf8String.FromString("Engineering"), Nickname = null, Salary = 89000.00m, Active = false },
+            new() { Id = 1, Name = Utf8String.FromString(AliceName), Department = Utf8String.FromString(EngineeringDepartment), Nickname = Utf8String.FromString("A1"), Salary = 150000.25m, Active = true },
+            new() { Id = 2, Name = Utf8String.FromString("Łódź 🚀"), Department = Utf8String.FromString(EngineeringDepartment), Nickname = null, Salary = 89000.00m, Active = false },
             new() { Id = 3, Name = Utf8String.Empty, Department = Utf8String.FromString("Finance"), Nickname = Utf8String.Empty, Salary = 112000.50m, Active = true },
         };
 
@@ -232,14 +236,14 @@ public partial class AxonUtf8StringTests
     {
         var strModels = new List<StringCompatRow>
         {
-            new() { Id = 1, Name = "Alice", Department = "Engineering", Nickname = "Al", Salary = 125000.50m, Active = true },
+            new() { Id = 1, Name = AliceName, Department = EngineeringDepartment, Nickname = "Al", Salary = 125000.50m, Active = true },
             new() { Id = 2, Name = "Bob", Department = "Sales", Nickname = null, Salary = 90000.00m, Active = false },
         };
 
         var strUtf8 = AxonSerializer.SerializeToUtf8Bytes(strModels);
         var asUtf8Model = AxonSerializer.Deserialize(strUtf8, SgUtf8Employee.AxonTypeInfo, new AxonSerializerOptions { Strict = true });
         asUtf8Model.Should().HaveCount(2);
-        asUtf8Model[0].Name.ToString().Should().Be("Alice");
+        asUtf8Model[0].Name.ToString().Should().Be(AliceName);
         asUtf8Model[1].Nickname.Should().BeNull();
 
         var backToBytes = AxonSerializer.SerializeToUtf8Bytes(asUtf8Model, SgUtf8Employee.AxonTypeInfo);
@@ -248,7 +252,7 @@ public partial class AxonUtf8StringTests
 
         var strBin = AxonBinarySerializer.SerializeBinary(strModels);
         var utf8FromBin = AxonBinarySerializer.DeserializeBinary<SgUtf8Employee>(strBin);
-        utf8FromBin[0].Name.ToString().Should().Be("Alice");
+        utf8FromBin[0].Name.ToString().Should().Be(AliceName);
         utf8FromBin[1].Nickname.Should().BeNull();
 
         var utf8Bin = AxonBinarySerializer.SerializeBinary(utf8FromBin);
@@ -288,25 +292,25 @@ public partial class AxonUtf8StringTests
         nullEmpty.ByteLength.Should().Be(0);
 
         Action nullBadStart = () => _ = new Utf8String((byte[]?)null, 1, 0);
-        nullBadStart.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("start");
+        nullBadStart.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be(StartParamName);
 
         Action nullBadLen = () => _ = new Utf8String((byte[]?)null, 0, 1);
         nullBadLen.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("length");
 
         Action negStart = () => _ = new Utf8String(buf, -1, 1);
-        negStart.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("start");
+        negStart.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be(StartParamName);
 
         Action negLen = () => _ = new Utf8String(buf, 0, -1);
         negLen.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("length");
 
         Action pastEndStart = () => _ = new Utf8String(buf, buf.Length + 1, 0);
-        pastEndStart.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("start");
+        pastEndStart.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be(StartParamName);
 
         Action pastEndLen = () => _ = new Utf8String(buf, 10, buf.Length - 9);
         pastEndLen.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("length");
 
         Action overflowRange = () => _ = new Utf8String(buf, int.MaxValue, 1);
-        overflowRange.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be("start");
+        overflowRange.Should().Throw<ArgumentOutOfRangeException>().And.ParamName.Should().Be(StartParamName);
     }
 
     [Fact]
@@ -325,7 +329,7 @@ public partial class AxonUtf8StringTests
 
         var items = new List<SgUtf8Employee>
         {
-            new() { Id = 1, Name = Utf8String.FromString("Alice Smith"), Department = Utf8String.FromString("Engineering"), Nickname = Utf8String.FromString("Al"), Salary = 123456.78m, Active = true },
+            new() { Id = 1, Name = Utf8String.FromString("Alice Smith"), Department = Utf8String.FromString(EngineeringDepartment), Nickname = Utf8String.FromString("Al"), Salary = 123456.78m, Active = true },
             new() { Id = 2, Name = Utf8String.FromString("Bob Jones"), Department = Utf8String.FromString("Finance"), Nickname = null, Salary = 98765.43m, Active = false },
         };
 

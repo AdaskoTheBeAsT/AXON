@@ -178,6 +178,7 @@ internal static class AxonRelationalSerializer
         return propInfos;
     }
 
+#pragma warning disable S107 // Internal relational table writer avoids allocating a context object per row.
     private static void WriteTableRow(
         RowEntry entry,
         int currentRowId,
@@ -189,6 +190,7 @@ internal static class AxonRelationalSerializer
         List<ChildTable> childTables,
         Dictionary<int, ChildTable> childTableByProp,
         AxonCharBuffer buffer)
+#pragma warning restore S107
     {
         var colOffset = 0;
         if (hasIdColumn)
@@ -233,6 +235,7 @@ internal static class AxonRelationalSerializer
         buffer.WriteChar('\n');
     }
 
+#pragma warning disable S107 // Internal relational cell writer avoids allocating a context object per cell.
     private static void WritePropertyCell(
         PropDescriptor desc,
         int propIdx,
@@ -246,6 +249,7 @@ internal static class AxonRelationalSerializer
         List<ChildTable> childTables,
         Dictionary<int, ChildTable> childTableByProp,
         AxonCharBuffer buffer)
+#pragma warning restore S107
     {
         if (desc.Kind == PropKind.Scalar)
         {
@@ -273,6 +277,7 @@ internal static class AxonRelationalSerializer
         WriteCollectionCell(desc, propIdx, (IEnumerable)val, entry, currentRowId, blockName, childTables, childTableByProp, buffer);
     }
 
+#pragma warning disable S107 // Internal relational collection writer passes explicit parent and child table state.
     private static void WriteCollectionCell(
         PropDescriptor desc,
         int propIdx,
@@ -283,6 +288,7 @@ internal static class AxonRelationalSerializer
         List<ChildTable> childTables,
         Dictionary<int, ChildTable> childTableByProp,
         AxonCharBuffer buffer)
+#pragma warning restore S107
     {
         var count = 0;
         ChildTable? table = null;
@@ -540,6 +546,7 @@ internal static class AxonRelationalSerializer
         }
     }
 
+#pragma warning disable S107 // Internal relational hydration passes block map and cache explicitly.
     private static object? HydrateObject(
         Type targetType,
         DataBlock.Row row,
@@ -549,6 +556,7 @@ internal static class AxonRelationalSerializer
         Dictionary<string, Dictionary<long, List<(int RowNumber, DataBlock.Row Row)>>> childLookupCache,
         AxonSerializerOptions options,
         int depth)
+#pragma warning restore S107
     {
         if (depth > options.MaxDepth)
         {
@@ -584,6 +592,7 @@ internal static class AxonRelationalSerializer
         return instance;
     }
 
+#pragma warning disable S107 // Internal relational hydration passes block map and cache explicitly.
     private static void HydrateCollectionProperty(
         object instance,
         PropertyInfo prop,
@@ -596,6 +605,7 @@ internal static class AxonRelationalSerializer
         Dictionary<string, Dictionary<long, List<(int RowNumber, DataBlock.Row Row)>>> childLookupCache,
         AxonSerializerOptions options,
         int depth)
+#pragma warning restore S107
     {
         if (matchedFieldName is not null && row.TryGetValue(matchedFieldName, out var countVal) && countVal is null)
         {
@@ -604,12 +614,9 @@ internal static class AxonRelationalSerializer
         }
 
         var childBlock = FindChildBlock(blockMap, currentBlockName, prop, matchedFieldName);
-        var childRows = childBlock is not null
-            ? GetGroupedChildRows(childBlock, "_parentId", parentRowNumber1Based, childLookupCache)
-            : null;
-
         var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(elemType))!;
-        if (childRows is not null && childBlock is not null)
+        if (childBlock is not null
+            && GetGroupedChildRows(childBlock, "_parentId", parentRowNumber1Based, childLookupCache) is { } childRows)
         {
             var isScalarElem = AxonTypeSchemaHelper.IsScalarType(elemType);
             for (var idx = 0; idx < childRows.Count; idx++)
@@ -641,6 +648,7 @@ internal static class AxonRelationalSerializer
         return childRow.Count > 1 ? childRow[1] : null;
     }
 
+#pragma warning disable S107 // Internal relational hydration passes block map and cache explicitly.
     private static void HydrateNestedObjectProperty(
         object instance,
         PropertyInfo prop,
@@ -651,6 +659,7 @@ internal static class AxonRelationalSerializer
         Dictionary<string, Dictionary<long, List<(int RowNumber, DataBlock.Row Row)>>> childLookupCache,
         AxonSerializerOptions options,
         int depth)
+#pragma warning restore S107
     {
         if (matchedFieldName is null || !row.TryGetValue(matchedFieldName, out var fkVal) || fkVal is null)
         {
@@ -836,7 +845,9 @@ internal static class AxonRelationalSerializer
         return ConvertSpecialOrChangeType(value, u);
     }
 
+#pragma warning disable S3776 // Linear numeric conversion dispatch table across integer target types.
     private static bool TryConvertLong(long l, Type u, bool strict, out object result)
+#pragma warning restore S3776
     {
         if (u == typeof(int))
         {

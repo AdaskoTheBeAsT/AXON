@@ -458,7 +458,7 @@ fn evaluate_timestamp_delta(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn evaluate_string_dictionary(
+fn evaluate_string_dictionary( // NOSONAR - S3776: hot-path dictionary analysis
     plan: &mut ColumnPlan,
     col: usize,
     col_count: usize,
@@ -553,7 +553,7 @@ fn evaluate_string_dictionary(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn evaluate_column_default(
+fn evaluate_column_default( // NOSONAR - S3776: hot-path default analysis
     plan: &mut ColumnPlan,
     col: usize,
     col_count: usize,
@@ -695,7 +695,7 @@ fn evaluate_column_default_ts(
 
     if best_count * 2 < row_count
         || best_count < MIN_ROWS_FOR_DEFAULTS
-        || (!best_is_null && best_val.as_ref().is_none_or(|v| v.is_empty()))
+        || (!best_is_null && best_val.as_ref().is_none_or(Vec::is_empty))
     {
         return;
     }
@@ -772,7 +772,7 @@ fn write_v2_header(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn write_v2_rows<const DELIM: u8>(
+fn write_v2_rows<const DELIM: u8>( // NOSONAR - S3776: hot-path v2 row writer
     output: &mut Vec<u8>,
     arena: &[u8],
     offsets: &[u32],
@@ -1429,7 +1429,7 @@ impl<'s> V2RowState<'s> {
     }
 
     #[inline(always)]
-    fn resolve_cell_inner(
+    fn resolve_cell_inner( // NOSONAR - S3776: hot-path v2 cell decoder
         &mut self,
         c: usize,
         present: bool,

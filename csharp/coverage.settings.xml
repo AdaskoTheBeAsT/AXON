@@ -10,7 +10,7 @@
             </IncludeDirectories>
             <Include>
                 <!-- instrument all managed modules by default -->
-                <ModulePath>(?i)(^|.*[\\/])adaskothebeast\.[^\\/]*\.(dll|exe)$</ModulePath>
+                <ModulePath>(?i)(^|.*[\\/])(axon(\.[^\\/]*)?|adaskothebeast\.[^\\/]*)\.(dll|exe)$</ModulePath>
             </Include>
             <Exclude>
                 <!-- exclude test assemblies -->

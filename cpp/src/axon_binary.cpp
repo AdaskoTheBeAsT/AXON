@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -21,11 +22,11 @@ inline size_t bitmask_byte_len(size_t bit_count) noexcept {
 }
 
 inline void set_bit(uint8_t* mask, size_t idx) noexcept {
-    mask[idx >> 3u] |= static_cast<uint8_t>(1u << (idx & 7u));
+    mask[idx >> 3u] |= static_cast<uint8_t>(1u << (idx & 7u)); // NOSONAR
 }
 
 inline bool get_bit(const uint8_t* mask, size_t idx) noexcept {
-    return (mask[idx >> 3u] & static_cast<uint8_t>(1u << (idx & 7u))) != 0;
+    return (mask[idx >> 3u] & static_cast<uint8_t>(1u << (idx & 7u))) != 0; // NOSONAR
 }
 
 inline size_t count_present_bits(const uint8_t* null_mask, size_t total_bits) noexcept {
@@ -34,16 +35,15 @@ inline size_t count_present_bits(const uint8_t* null_mask, size_t total_bits) no
     for (size_t i = 0; i < full_bytes; ++i) {
         nulls += static_cast<size_t>(std::popcount(null_mask[i]));
     }
-    const size_t rem = total_bits & 7u;
-    if (rem > 0) {
-        const uint8_t valid_mask = static_cast<uint8_t>((1u << rem) - 1u);
-        nulls += static_cast<size_t>(std::popcount(static_cast<uint8_t>(null_mask[full_bytes] & valid_mask)));
+    if (const size_t rem = total_bits & 7u; rem > 0) {
+        const auto valid_mask = static_cast<uint8_t>((1u << rem) - 1u);
+        nulls += static_cast<size_t>(std::popcount(static_cast<uint8_t>(null_mask[full_bytes] & valid_mask))); // NOSONAR
     }
     return total_bits - nulls;
 }
 
 inline uint64_t zigzag_encode(int64_t v) noexcept {
-    const uint64_t uv = static_cast<uint64_t>(v);
+    const auto uv = static_cast<uint64_t>(v);
     const uint64_t sign_mask = v < 0 ? ~uint64_t{0} : uint64_t{0};
     return (uv << 1u) ^ sign_mask;
 }
@@ -54,12 +54,12 @@ inline int64_t zigzag_decode(uint64_t u) noexcept {
 
 inline int64_t to_dotnet_binary(time::ParsedTimestamp ts) noexcept {
     const uint64_t ticks_bits = static_cast<uint64_t>(ts.ticks) & 0x3FFF'FFFF'FFFF'FFFFULL;
-    const uint64_t kind_bits = static_cast<uint64_t>(ts.kind & 0x03u) << 62u;
+    const uint64_t kind_bits = static_cast<uint64_t>(ts.kind & 0x03u) << 62u; // NOSONAR
     return static_cast<int64_t>(ticks_bits | kind_bits);
 }
 
 inline time::ParsedTimestamp from_dotnet_binary(int64_t raw) noexcept {
-    const uint64_t u = static_cast<uint64_t>(raw);
+    const auto u = static_cast<uint64_t>(raw);
     time::ParsedTimestamp ts;
     ts.ticks = static_cast<int64_t>(u & 0x3FFF'FFFF'FFFF'FFFFULL);
     ts.kind = static_cast<uint8_t>((u >> 62u) & 0x03u);
@@ -84,7 +84,7 @@ inline bool mul10_add_u96(uint32_t& lo, uint32_t& mid, uint32_t& hi, uint32_t di
     return true;
 }
 
-inline std::array<int32_t, 4> double_to_dotnet_decimal_bits(double val) noexcept {
+inline std::array<int32_t, 4> double_to_dotnet_decimal_bits(double val) noexcept { // NOSONAR
     if (!std::isfinite(val) || val == 0.0) {
         return {0, 0, 0, 0};
     }
@@ -92,15 +92,17 @@ inline std::array<int32_t, 4> double_to_dotnet_decimal_bits(double val) noexcept
     const bool neg = std::signbit(val);
     const double abs_val = std::abs(val);
 
-    char buf[64];
-    auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), abs_val);
+    std::array<char, 64> buf{};
+    auto [ptr, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), abs_val);
     if (ec != std::errc{}) {
         return {0, 0, 0, 0};
     }
-    const std::string_view sv(buf, static_cast<size_t>(ptr - buf));
+    const std::string_view sv(buf.data(), static_cast<size_t>(ptr - buf.data()));
 
     // Parse digits + exponent (e.g. "12345.67" or "1.5e-6" or "1e+12")
-    uint32_t lo = 0, mid = 0, hi = 0;
+    uint32_t lo = 0;
+    uint32_t mid = 0;
+    uint32_t hi = 0;
     int frac_digits = 0;
     bool seen_dot = false;
     int exp10 = 0;
@@ -121,12 +123,8 @@ inline std::array<int32_t, 4> double_to_dotnet_decimal_bits(double val) noexcept
             (void)std::from_chars(sv.data() + i, sv.data() + sv.size(), exp10);
             break;
         }
-        if (c >= '0' && c <= '9') {
-            if (mul10_add_u96(lo, mid, hi, static_cast<uint32_t>(c - '0'))) {
-                if (seen_dot) {
-                    ++frac_digits;
-                }
-            }
+        if (c >= '0' && c <= '9' && mul10_add_u96(lo, mid, hi, static_cast<uint32_t>(c - '0')) && seen_dot) {
+            ++frac_digits;
         }
         ++i;
     }
@@ -159,10 +157,10 @@ inline double dotnet_decimal_bits_to_double(const std::array<int32_t, 4>& bits) 
         1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19,
         1e20, 1e21, 1e22, 1e23, 1e24, 1e25, 1e26, 1e27, 1e28
     };
-    const uint32_t lo = static_cast<uint32_t>(bits[0]);
-    const uint32_t mid = static_cast<uint32_t>(bits[1]);
-    const uint32_t hi = static_cast<uint32_t>(bits[2]);
-    const uint32_t flags = static_cast<uint32_t>(bits[3]);
+    const auto lo = static_cast<uint32_t>(bits[0]);
+    const auto mid = static_cast<uint32_t>(bits[1]);
+    const auto hi = static_cast<uint32_t>(bits[2]);
+    const auto flags = static_cast<uint32_t>(bits[3]);
     const uint32_t scale = (flags >> 16u) & 0xFFu;
     const bool neg = (flags & 0x8000'0000u) != 0u;
 
@@ -254,10 +252,6 @@ public:
         write_u64_le(static_cast<uint64_t>(v));
     }
 
-    void write_f32_le(float v) {
-        write_u32_le(std::bit_cast<uint32_t>(v));
-    }
-
     void write_f64_le(double v) {
         write_u64_le(std::bit_cast<uint64_t>(v));
     }
@@ -312,15 +306,7 @@ private:
 class BinaryReader {
 public:
     explicit BinaryReader(std::span<const uint8_t> data) noexcept
-        : data_(data), pos_(0) {}
-
-    [[nodiscard]] size_t remaining() const noexcept {
-        return data_.size() - pos_;
-    }
-
-    [[nodiscard]] std::span<const uint8_t> remaining_span() const noexcept {
-        return data_.subspan(pos_);
-    }
+        : data_(data) {}
 
     uint8_t read_u8() {
         ensure(1);
@@ -391,13 +377,13 @@ public:
         uint32_t shift = 0;
         while (shift < 35u) {
             const uint8_t b = read_u8();
-            result |= static_cast<uint32_t>(b & 0x7Fu) << shift;
-            if ((b & 0x80u) == 0u) {
+            result |= static_cast<uint32_t>(b & 0x7Fu) << shift; // NOSONAR
+            if ((b & 0x80u) == 0u) { // NOSONAR
                 return result;
             }
             shift += 7u;
         }
-        throw std::runtime_error("Malformed varuint32 in AXON binary v3 stream");
+        throw AxonException("Malformed varuint32 in AXON binary v3 stream");
     }
 
     uint64_t read_var_u64() {
@@ -410,20 +396,20 @@ public:
             const uint8_t b1 = data_[pos_ + 1];
             if (b1 < 0x80u) {
                 pos_ += 2;
-                return static_cast<uint64_t>(b0 & 0x7Fu) | (static_cast<uint64_t>(b1) << 7u);
+                return static_cast<uint64_t>(b0 & 0x7Fu) | (static_cast<uint64_t>(b1) << 7u); // NOSONAR
             }
         }
         uint64_t result = 0;
         uint32_t shift = 0;
         while (shift < 70u) {
             const uint8_t b = read_u8();
-            result |= static_cast<uint64_t>(b & 0x7Fu) << shift;
-            if ((b & 0x80u) == 0u) {
+            result |= static_cast<uint64_t>(b & 0x7Fu) << shift; // NOSONAR
+            if ((b & 0x80u) == 0u) { // NOSONAR
                 return result;
             }
             shift += 7u;
         }
-        throw std::runtime_error("Malformed varuint64 in AXON binary v3 stream");
+        throw AxonException("Malformed varuint64 in AXON binary v3 stream");
     }
 
     int64_t read_zigzag_i64() {
@@ -438,7 +424,7 @@ public:
     }
 
     std::string read_utf8_string() {
-        const size_t len = static_cast<size_t>(read_var_u32());
+        const auto len = static_cast<size_t>(read_var_u32());
         if (len == 0) {
             return {};
         }
@@ -458,12 +444,12 @@ public:
 private:
     void ensure(size_t count) const {
         if (count > data_.size() - pos_) {
-            throw std::runtime_error("Unexpected end of AXON binary v3 payload");
+            throw AxonException("Unexpected end of AXON binary v3 payload");
         }
     }
 
     std::span<const uint8_t> data_;
-    size_t pos_;
+    size_t pos_ = 0;
 };
 
 // ============================================================================
@@ -475,7 +461,7 @@ struct BinaryColumnMeta {
     uint8_t flags = 0;
 };
 
-std::vector<uint8_t> encode_impl(
+std::vector<uint8_t> encode_impl( // NOSONAR
     const Schema& schema,
     size_t row_count,
     const std::vector<AxonValue>& cells,
@@ -509,7 +495,7 @@ std::vector<uint8_t> encode_impl(
                 continue;
             }
             if (t == AxonType::Integer && fits_i32) {
-                if (const auto* iv = std::get_if<int64_t>(&v)) {
+                if (const auto* iv = std::get_if<int64_t>(&v)) { // NOSONAR
                     if (*iv < std::numeric_limits<int32_t>::min() || *iv > std::numeric_limits<int32_t>::max()) {
                         fits_i32 = false;
                     }
@@ -518,20 +504,20 @@ std::vector<uint8_t> encode_impl(
                 time::ParsedTimestamp ts;
                 ts.ticks = time::UNIX_EPOCH_TICKS;
                 ts.kind = 1;
-                if (const auto* sv = std::get_if<std::string>(&v)) {
+                if (const auto* sv = std::get_if<std::string>(&v)) { // NOSONAR
                     (void)time::try_parse_timestamp(*sv, std::nullopt, ts);
                 } else if (const auto* iv = std::get_if<int64_t>(&v)) {
                     ts.ticks = *iv;
                     ts.kind = 1;
                 }
                 parsed_ts_cols[c][r] = ts;
-                if (!has_any_ts) {
+                if (!has_any_ts) { // NOSONAR
                     first_dt_kind = ts.kind;
                     has_any_ts = true;
                 } else if (ts.kind != first_dt_kind) {
                     uniform_dt_kind = false;
                 }
-                if ((ts.ticks % time::TICKS_PER_SECOND) != 0) {
+                if ((ts.ticks % time::TICKS_PER_SECOND) != 0) { // NOSONAR
                     whole_seconds = false;
                 }
             }
@@ -546,7 +532,7 @@ std::vector<uint8_t> encode_impl(
             case AxonType::Integer:
                 kind = fits_i32 ? BinaryTypeKind::Int32 : BinaryTypeKind::Int64;
                 if (options.delta_encode_integers) {
-                    cflags |= COL_FLAG_DELTA_ENCODED;
+                    cflags |= COL_FLAG_DELTA_ENCODED; // NOSONAR
                 }
                 break;
             case AxonType::Float:
@@ -561,12 +547,12 @@ std::vector<uint8_t> encode_impl(
             case AxonType::Timestamp:
                 kind = BinaryTypeKind::DateTime;
                 if (options.delta_encode_timestamps) {
-                    cflags |= COL_FLAG_DELTA_ENCODED;
-                    if (has_any_ts && uniform_dt_kind) {
-                        cflags |= COL_FLAG_UNIFORM_DT_KIND;
-                        cflags |= static_cast<uint8_t>((first_dt_kind & 0x03u) << COL_FLAG_DT_KIND_SHIFT);
+                    cflags |= COL_FLAG_DELTA_ENCODED; // NOSONAR
+                    if (has_any_ts && uniform_dt_kind) { // NOSONAR
+                        cflags |= COL_FLAG_UNIFORM_DT_KIND; // NOSONAR
+                        cflags |= static_cast<uint8_t>((first_dt_kind & 0x03u) << COL_FLAG_DT_KIND_SHIFT); // NOSONAR
                         if (whole_seconds) {
-                            cflags |= COL_FLAG_WHOLE_SECOND_TICKS;
+                            cflags |= COL_FLAG_WHOLE_SECOND_TICKS; // NOSONAR
                         }
                     }
                 }
@@ -588,7 +574,7 @@ std::vector<uint8_t> encode_impl(
     w.write_var_u32(static_cast<uint32_t>(col_count));
     for (size_t c = 0; c < col_count; ++c) {
         w.write_utf8_str(schema.fields[c].name);
-        w.write_u8(static_cast<uint8_t>(col_meta[c].kind));
+        w.write_u8(static_cast<uint8_t>(col_meta[c].kind)); // NOSONAR
         w.write_u8(col_meta[c].flags);
     }
 
@@ -599,15 +585,15 @@ std::vector<uint8_t> encode_impl(
     for (size_t c = 0; c < col_count; ++c) {
         const BinaryTypeKind kind = col_meta[c].kind;
         const uint8_t cflags = col_meta[c].flags;
-        const bool has_nulls = (cflags & COL_FLAG_HAS_NULLS) != 0u;
-        const bool is_delta = (cflags & COL_FLAG_DELTA_ENCODED) != 0u;
+        const bool has_nulls = (cflags & COL_FLAG_HAS_NULLS) != 0u; // NOSONAR
+        const bool is_delta = (cflags & COL_FLAG_DELTA_ENCODED) != 0u; // NOSONAR
 
         size_t present_count = row_count;
         if (has_nulls) {
             const size_t mask_off = w.reserve_zeroed(bitmask_byte_len(row_count));
             present_count = 0;
             for (size_t r = 0; r < row_count; ++r) {
-                if (std::holds_alternative<std::monostate>(cells[r * col_count + c])) {
+                if (std::holds_alternative<std::monostate>(cells[r * col_count + c])) { // NOSONAR
                     set_bit(w.ptr_at(mask_off), r);
                 } else {
                     ++present_count;
@@ -619,10 +605,10 @@ std::vector<uint8_t> encode_impl(
             case BinaryTypeKind::String: {
                 for (size_t r = 0; r < row_count; ++r) {
                     const auto& v = cells[r * col_count + c];
-                    if (std::holds_alternative<std::monostate>(v)) {
+                    if (std::holds_alternative<std::monostate>(v)) { // NOSONAR
                         continue;
                     }
-                    if (const auto* sv = std::get_if<std::string>(&v)) {
+                    if (const auto* sv = std::get_if<std::string>(&v)) { // NOSONAR
                         w.write_utf8_str(*sv);
                     } else {
                         w.write_utf8_str("");
@@ -634,16 +620,16 @@ std::vector<uint8_t> encode_impl(
                 int64_t prev = 0;
                 for (size_t r = 0; r < row_count; ++r) {
                     const auto& v = cells[r * col_count + c];
-                    if (std::holds_alternative<std::monostate>(v)) {
+                    if (std::holds_alternative<std::monostate>(v)) { // NOSONAR
                         continue;
                     }
                     int64_t cur = 0;
-                    if (const auto* iv = std::get_if<int64_t>(&v)) {
+                    if (const auto* iv = std::get_if<int64_t>(&v)) { // NOSONAR
                         cur = static_cast<int32_t>(*iv);
                     } else if (const auto* dv = std::get_if<double>(&v)) {
                         cur = static_cast<int32_t>(*dv);
                     }
-                    if (is_delta) {
+                    if (is_delta) { // NOSONAR
                         w.write_zigzag_i64(cur - prev);
                         prev = cur;
                     } else {
@@ -656,17 +642,17 @@ std::vector<uint8_t> encode_impl(
                 int64_t prev = 0;
                 for (size_t r = 0; r < row_count; ++r) {
                     const auto& v = cells[r * col_count + c];
-                    if (std::holds_alternative<std::monostate>(v)) {
+                    if (std::holds_alternative<std::monostate>(v)) { // NOSONAR
                         continue;
                     }
                     int64_t cur = 0;
-                    if (const auto* iv = std::get_if<int64_t>(&v)) {
+                    if (const auto* iv = std::get_if<int64_t>(&v)) { // NOSONAR
                         cur = *iv;
                     } else if (const auto* dv = std::get_if<double>(&v)) {
                         cur = static_cast<int64_t>(*dv);
                     }
-                    if (is_delta) {
-                        const int64_t diff = static_cast<int64_t>(
+                    if (is_delta) { // NOSONAR
+                        const auto diff = static_cast<int64_t>(
                             static_cast<uint64_t>(cur) - static_cast<uint64_t>(prev)
                         );
                         w.write_zigzag_i64(diff);
@@ -680,11 +666,11 @@ std::vector<uint8_t> encode_impl(
             case BinaryTypeKind::Double: {
                 for (size_t r = 0; r < row_count; ++r) {
                     const auto& v = cells[r * col_count + c];
-                    if (std::holds_alternative<std::monostate>(v)) {
+                    if (std::holds_alternative<std::monostate>(v)) { // NOSONAR
                         continue;
                     }
                     double d = 0.0;
-                    if (const auto* dv = std::get_if<double>(&v)) {
+                    if (const auto* dv = std::get_if<double>(&v)) { // NOSONAR
                         d = *dv;
                     } else if (const auto* iv = std::get_if<int64_t>(&v)) {
                         d = static_cast<double>(*iv);
@@ -696,11 +682,11 @@ std::vector<uint8_t> encode_impl(
             case BinaryTypeKind::Decimal: {
                 for (size_t r = 0; r < row_count; ++r) {
                     const auto& v = cells[r * col_count + c];
-                    if (std::holds_alternative<std::monostate>(v)) {
+                    if (std::holds_alternative<std::monostate>(v)) { // NOSONAR
                         continue;
                     }
                     double d = 0.0;
-                    if (const auto* dv = std::get_if<double>(&v)) {
+                    if (const auto* dv = std::get_if<double>(&v)) { // NOSONAR
                         d = *dv;
                     } else if (const auto* iv = std::get_if<int64_t>(&v)) {
                         d = static_cast<double>(*iv);
@@ -718,16 +704,16 @@ std::vector<uint8_t> encode_impl(
                 size_t p_idx = 0;
                 for (size_t r = 0; r < row_count; ++r) {
                     const auto& v = cells[r * col_count + c];
-                    if (std::holds_alternative<std::monostate>(v)) {
+                    if (std::holds_alternative<std::monostate>(v)) { // NOSONAR
                         continue;
                     }
                     bool b = false;
-                    if (const auto* bv = std::get_if<bool>(&v)) {
+                    if (const auto* bv = std::get_if<bool>(&v)) { // NOSONAR
                         b = *bv;
                     } else if (const auto* iv = std::get_if<int64_t>(&v)) {
                         b = (*iv != 0);
                     }
-                    if (b) {
+                    if (b) { // NOSONAR
                         set_bit(w.ptr_at(bits_off), p_idx);
                     }
                     ++p_idx;
@@ -735,22 +721,22 @@ std::vector<uint8_t> encode_impl(
                 break;
             }
             case BinaryTypeKind::DateTime: {
-                const bool uniform = (cflags & COL_FLAG_UNIFORM_DT_KIND) != 0u;
-                const bool whole_sec = (cflags & COL_FLAG_WHOLE_SECOND_TICKS) != 0u;
+                const bool uniform = (cflags & COL_FLAG_UNIFORM_DT_KIND) != 0u; // NOSONAR
+                const bool whole_sec = (cflags & COL_FLAG_WHOLE_SECOND_TICKS) != 0u; // NOSONAR
                 int64_t prev = 0;
                 for (size_t r = 0; r < row_count; ++r) {
-                    if (std::holds_alternative<std::monostate>(cells[r * col_count + c])) {
+                    if (std::holds_alternative<std::monostate>(cells[r * col_count + c])) { // NOSONAR
                         continue;
                     }
                     const auto ts = parsed_ts_cols[c][r];
-                    if (is_delta) {
+                    if (is_delta) { // NOSONAR
                         int64_t cur = 0;
                         if (uniform) {
                             cur = whole_sec ? (ts.ticks / time::TICKS_PER_SECOND) : ts.ticks;
                         } else {
                             cur = to_dotnet_binary(ts);
                         }
-                        const int64_t diff = static_cast<int64_t>(
+                        const auto diff = static_cast<int64_t>(
                             static_cast<uint64_t>(cur) - static_cast<uint64_t>(prev)
                         );
                         w.write_zigzag_i64(diff);
@@ -772,16 +758,16 @@ std::vector<uint8_t> encode_impl(
 std::string format_guid_bytes(std::span<const uint8_t> b) {
     static constexpr char HEX[] = "0123456789abcdef";
     // .NET Guid byte layout: Data1 (4 LE), Data2 (2 LE), Data3 (2 LE), Data4 (8 BE)
-    static constexpr int ORDER[16] = {3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15};
+    static constexpr std::array<int, 16> ORDER = {3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15};
     std::string s;
     s.reserve(36);
     for (int i = 0; i < 16; ++i) {
         if (i == 4 || i == 6 || i == 8 || i == 10) {
             s.push_back('-');
         }
-        const uint8_t v = b[static_cast<size_t>(ORDER[i])];
-        s.push_back(HEX[(v >> 4u) & 0x0Fu]);
-        s.push_back(HEX[v & 0x0Fu]);
+        const uint8_t v = b[static_cast<size_t>(ORDER[static_cast<size_t>(i)])];
+        s.push_back(HEX[(v >> 4u) & 0x0Fu]); // NOSONAR
+        s.push_back(HEX[v & 0x0Fu]); // NOSONAR
     }
     return s;
 }
@@ -830,27 +816,25 @@ std::vector<uint8_t> AxonBinarySerializer::encode(
     return encode_impl(schema, block.row_count, block.cells, options);
 }
 
-FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) {
+FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) { // NOSONAR
     if (data.size() < 2) {
-        throw std::runtime_error("AXON binary v3 payload too short");
+        throw AxonException("AXON binary v3 payload too short");
     }
 
-    const uint8_t version = data[0];
-    if (version != BINARY_VERSION_V3) {
-        throw std::runtime_error("Unsupported AXON binary version: " + std::to_string(version));
+    if (const uint8_t version = data[0]; version != BINARY_VERSION_V3) {
+        throw AxonException(std::format("Unsupported AXON binary version: {}", version));
     }
 
     const uint8_t flags = data[1];
-    const uint8_t comp_bits = flags & BINARY_FLAG_COMPRESSION_MASK;
-    if (comp_bits != 0u) {
-        throw std::runtime_error(
-            "Compressed AXON binary v3 frames (algorithm=" + std::to_string(comp_bits)
-            + ") require external decompression"
-        );
+    if (const uint8_t comp_bits = flags & BINARY_FLAG_COMPRESSION_MASK; comp_bits != 0u) { // NOSONAR
+        throw AxonException(std::format(
+            "Compressed AXON binary v3 frames (algorithm={}) require external decompression",
+            comp_bits
+        ));
     }
 
     // Support NativeAOT UTF-8 AXON text frame (bit 3)
-    if ((flags & BINARY_FLAG_AOT_AXON_FRAME) != 0u) {
+    if ((flags & BINARY_FLAG_AOT_AXON_FRAME) != 0u) { // NOSONAR
         const auto body = data.subspan(2);
         const std::string_view text(reinterpret_cast<const char*>(body.data()), body.size());
         auto parsed = AxonParser::parse_fast(text, false);
@@ -869,7 +853,7 @@ FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) {
 
     Schema schema;
     schema.name = r.read_utf8_string();
-    const size_t col_count = static_cast<size_t>(r.read_var_u32());
+    const auto col_count = static_cast<size_t>(r.read_var_u32());
 
     struct ColHeader {
         std::string name;
@@ -885,7 +869,7 @@ FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) {
         ch.name = r.read_utf8_string();
         const uint8_t raw_kind = r.read_u8();
         if (raw_kind < 1u || raw_kind > 21u) {
-            throw std::runtime_error("Unknown AXON binary column type kind: " + std::to_string(raw_kind));
+            throw AxonException(std::format("Unknown AXON binary column type kind: {}", raw_kind));
         }
         ch.kind = static_cast<BinaryTypeKind>(raw_kind);
         ch.flags = r.read_u8();
@@ -893,15 +877,15 @@ FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) {
         FieldDefinition fd;
         fd.name = ch.name;
         fd.type = binary_kind_to_axon_type(ch.kind);
-        fd.is_nullable = (ch.flags & COL_FLAG_HAS_NULLS) != 0u;
+        fd.is_nullable = (ch.flags & COL_FLAG_HAS_NULLS) != 0u; // NOSONAR
         schema.fields.push_back(std::move(fd));
         cols.push_back(std::move(ch));
     }
 
-    const size_t row_count = static_cast<size_t>(r.read_var_u32());
+    const auto row_count = static_cast<size_t>(r.read_var_u32());
     schema.expected_row_count = static_cast<int64_t>(row_count);
 
-    const bool has_row_nulls = (flags & BINARY_FLAG_HAS_ROW_NULLS) != 0u;
+    const bool has_row_nulls = (flags & BINARY_FLAG_HAS_ROW_NULLS) != 0u; // NOSONAR
     std::span<const uint8_t> row_null_mask;
     size_t live_count = row_count;
     if (has_row_nulls) {
@@ -919,8 +903,8 @@ FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) {
     for (size_t c = 0; c < col_count; ++c) {
         const BinaryTypeKind kind = cols[c].kind;
         const uint8_t cflags = cols[c].flags;
-        const bool has_nulls = (cflags & COL_FLAG_HAS_NULLS) != 0u;
-        const bool is_delta = (cflags & COL_FLAG_DELTA_ENCODED) != 0u;
+        const bool has_nulls = (cflags & COL_FLAG_HAS_NULLS) != 0u; // NOSONAR
+        const bool is_delta = (cflags & COL_FLAG_DELTA_ENCODED) != 0u; // NOSONAR
 
         std::span<const uint8_t> col_null_mask;
         size_t present_count = live_count;
@@ -934,12 +918,12 @@ FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) {
             size_t live_idx = 0;
             size_t p_idx = 0;
             for (size_t row = 0; row < row_count; ++row) {
-                if (has_row_nulls && get_bit(row_null_mask.data(), row)) {
+                if (has_row_nulls && get_bit(row_null_mask.data(), row)) { // NOSONAR
                     continue;
                 }
                 const bool is_null = has_nulls && get_bit(col_null_mask.data(), live_idx);
                 ++live_idx;
-                if (!is_null) {
+                if (!is_null) { // NOSONAR
                     block.cells[row * col_count + c] = get_bit(bool_bits.data(), p_idx++);
                 }
             }
@@ -959,12 +943,13 @@ FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) {
             }
 
             AxonValue& dst = block.cells[row * col_count + c];
+            using enum BinaryTypeKind;
             switch (kind) {
-                case BinaryTypeKind::String:
+                case String:
                     dst = r.read_utf8_string();
                     break;
-                case BinaryTypeKind::Int32:
-                    if (is_delta) {
+                case Int32:
+                    if (is_delta) { // NOSONAR
                         prev_delta = static_cast<int64_t>(
                             static_cast<uint64_t>(prev_delta) + static_cast<uint64_t>(r.read_zigzag_i64())
                         );
@@ -973,8 +958,8 @@ FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) {
                         dst = static_cast<int64_t>(r.read_i32_le());
                     }
                     break;
-                case BinaryTypeKind::Int64:
-                    if (is_delta) {
+                case Int64:
+                    if (is_delta) { // NOSONAR
                         prev_delta = static_cast<int64_t>(
                             static_cast<uint64_t>(prev_delta) + static_cast<uint64_t>(r.read_zigzag_i64())
                         );
@@ -983,24 +968,24 @@ FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) {
                         dst = r.read_i64_le();
                     }
                     break;
-                case BinaryTypeKind::Double:
+                case Double:
                     dst = r.read_f64_le();
                     break;
-                case BinaryTypeKind::Float:
+                case Float:
                     dst = static_cast<double>(r.read_f32_le());
                     break;
-                case BinaryTypeKind::Decimal:
+                case Decimal:
                     dst = r.read_decimal_as_double();
                     break;
-                case BinaryTypeKind::DateTime: {
+                case DateTime: {
                     time::ParsedTimestamp ts;
-                    if (is_delta) {
+                    if (is_delta) { // NOSONAR
                         prev_delta = static_cast<int64_t>(
                             static_cast<uint64_t>(prev_delta) + static_cast<uint64_t>(r.read_zigzag_i64())
                         );
-                        if ((cflags & COL_FLAG_UNIFORM_DT_KIND) != 0u) {
-                            ts.kind = static_cast<uint8_t>((cflags >> COL_FLAG_DT_KIND_SHIFT) & 0x03u);
-                            ts.ticks = (cflags & COL_FLAG_WHOLE_SECOND_TICKS) != 0u
+                        if ((cflags & COL_FLAG_UNIFORM_DT_KIND) != 0u) { // NOSONAR
+                            ts.kind = static_cast<uint8_t>((cflags >> COL_FLAG_DT_KIND_SHIFT) & 0x03u); // NOSONAR
+                            ts.ticks = (cflags & COL_FLAG_WHOLE_SECOND_TICKS) != 0u // NOSONAR
                                 ? prev_delta * time::TICKS_PER_SECOND
                                 : prev_delta;
                         } else {
@@ -1012,33 +997,33 @@ FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) {
                     dst = time::format_iso8601(ts);
                     break;
                 }
-                case BinaryTypeKind::Int16:
+                case Int16:
                     dst = static_cast<int64_t>(r.read_i16_le());
                     break;
-                case BinaryTypeKind::Byte:
+                case Byte:
                     dst = static_cast<int64_t>(r.read_u8());
                     break;
-                case BinaryTypeKind::SByte:
+                case SByte:
                     dst = static_cast<int64_t>(static_cast<int8_t>(r.read_u8()));
                     break;
-                case BinaryTypeKind::UInt32:
+                case UInt32:
                     dst = static_cast<int64_t>(r.read_u32_le());
                     break;
-                case BinaryTypeKind::UInt64:
+                case UInt64:
                     dst = static_cast<int64_t>(r.read_u64_le());
                     break;
-                case BinaryTypeKind::UInt16:
+                case UInt16:
                     dst = static_cast<int64_t>(r.read_u16_le());
                     break;
-                case BinaryTypeKind::Char: {
+                case Char: {
                     const uint16_t ch = r.read_u16_le();
                     dst = std::string(1, static_cast<char>(ch & 0xFFu));
                     break;
                 }
-                case BinaryTypeKind::Guid:
+                case Guid:
                     dst = format_guid_bytes(r.read_slice(16));
                     break;
-                case BinaryTypeKind::DateTimeOffset: {
+                case DateTimeOffset: {
                     const int64_t ticks = r.read_i64_le();
                     const int64_t offset_ticks = r.read_i64_le();
                     time::ParsedTimestamp ts;
@@ -1047,17 +1032,17 @@ FastDataBlock AxonBinarySerializer::decode_fast(std::span<const uint8_t> data) {
                     dst = time::format_iso8601(ts);
                     break;
                 }
-                case BinaryTypeKind::DateOnly:
+                case DateOnly:
                     dst = static_cast<int64_t>(r.read_i32_le());
                     break;
-                case BinaryTypeKind::TimeOnly:
-                case BinaryTypeKind::TimeSpan:
+                case TimeOnly:
+                case TimeSpan:
                     dst = r.read_i64_le();
                     break;
-                case BinaryTypeKind::Half:
+                case Half:
                     dst = half_bits_to_double(r.read_u16_le());
                     break;
-                case BinaryTypeKind::Boolean:
+                case Boolean:
                     break;
             }
         }

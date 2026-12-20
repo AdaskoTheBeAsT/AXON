@@ -76,7 +76,9 @@ internal static class ModelExtractor
             new EquatableArray<CtorParamGenModel>(ctorParams));
     }
 
+#pragma warning disable S3776 // Roslyn symbol traversal walks base types and filters serializable properties in one pass.
     private static PropertyGenModel[] CollectProperties(INamedTypeSymbol symbol, out bool hasNested, out int tsIndex)
+#pragma warning restore S3776
     {
         hasNested = false;
         tsIndex = -1;
@@ -149,9 +151,9 @@ internal static class ModelExtractor
         }
 
         var customName = GetCustomPropertyName(prop);
-        var canonical = string.IsNullOrEmpty(customName) ? prop.Name : customName!;
-        var camel = string.IsNullOrEmpty(customName) ? ToCamelCase(prop.Name) : customName!;
-        var snake = string.IsNullOrEmpty(customName) ? ToSnakeCase(prop.Name) : customName!;
+        var canonical = customName is { Length: > 0 } ? customName : prop.Name;
+        var camel = customName is { Length: > 0 } ? customName : ToCamelCase(prop.Name);
+        var snake = customName is { Length: > 0 } ? customName : ToSnakeCase(prop.Name);
 
         var setMethod = prop.SetMethod;
         var canSetPublic = setMethod is not null && setMethod.DeclaredAccessibility == Accessibility.Public;
@@ -315,11 +317,13 @@ internal static class ModelExtractor
         TryClassifyIntegerSpecialType(special, nullable, out kind, out typeCode)
         || TryClassifyOtherSpecialType(special, nullable, out kind, out typeCode);
 
+#pragma warning disable S3776 // Exhaustive integer SpecialType dispatch table.
     private static bool TryClassifyIntegerSpecialType(
         SpecialType special,
         bool nullable,
         out ScalarKind kind,
         out char typeCode)
+#pragma warning restore S3776
     {
         typeCode = 'I';
         switch (special)

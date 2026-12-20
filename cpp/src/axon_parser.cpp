@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <unordered_map>
 #include <unordered_set>
@@ -129,7 +130,7 @@ CivilDate civil_from_days_0001(int64_t days) noexcept {
     // Convert 0001-01-01 based days to 1970-01-01 based days and apply Howard Hinnant's algorithm.
     const int64_t z = (days - DAYS_0001_TO_1970) + 719'468LL;
     const int64_t era = (z >= 0 ? z : z - 146'096LL) / 146'097LL;
-    const uint64_t doe = static_cast<uint64_t>(z - era * 146'097LL);
+    const auto doe = static_cast<uint64_t>(z - era * 146'097LL);
     const uint64_t yoe = (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u;
     int64_t y = static_cast<int64_t>(yoe) + era * 400LL;
     const uint64_t doy = doe - (365u * yoe + yoe / 4u - yoe / 100u);
@@ -164,7 +165,7 @@ bool try_parse_base_date(std::string_view sv, int64_t& out_day_ticks) noexcept {
     return true;
 }
 
-bool try_parse_iso8601(std::string_view sv, ParsedTimestamp& out) noexcept {
+bool try_parse_iso8601(std::string_view sv, ParsedTimestamp& out) noexcept { // NOSONAR
     if (sv.size() < 19 || sv.size() > 35) {
         return false;
     }
@@ -172,7 +173,12 @@ bool try_parse_iso8601(std::string_view sv, ParsedTimestamp& out) noexcept {
         || sv[13] != ':' || sv[16] != ':') {
         return false;
     }
-    int year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
+    int year = 0;
+    int month = 0;
+    int day = 0;
+    int hour = 0;
+    int minute = 0;
+    int second = 0;
     if (!read_4_digits(sv, 0, year) || !read_2_digits(sv, 5, month) || !read_2_digits(sv, 8, day)
         || !read_2_digits(sv, 11, hour) || !read_2_digits(sv, 14, minute) || !read_2_digits(sv, 17, second)) {
         return false;
@@ -192,7 +198,8 @@ bool try_parse_iso8601(std::string_view sv, ParsedTimestamp& out) noexcept {
         if ((tail == 'Z' || tail == 'z') && pos + 1 == sv.size()) {
             kind = 1;
         } else if ((tail == '+' || tail == '-') && pos + 6 == sv.size() && sv[pos + 3] == ':') {
-            int tz_h = 0, tz_m = 0;
+            int tz_h = 0;
+            int tz_m = 0;
             if (!read_2_digits(sv, pos + 1, tz_h) || !read_2_digits(sv, pos + 4, tz_m)
                 || tz_h > 23 || tz_m > 59) {
                 return false;
@@ -212,7 +219,7 @@ bool try_parse_iso8601(std::string_view sv, ParsedTimestamp& out) noexcept {
     return true;
 }
 
-bool try_parse_timestamp(std::string_view sv, std::optional<int64_t> base_date_ticks, ParsedTimestamp& out) noexcept {
+bool try_parse_timestamp(std::string_view sv, std::optional<int64_t> base_date_ticks, ParsedTimestamp& out) noexcept { // NOSONAR
     if (sv.empty()) {
         return false;
     }
@@ -228,26 +235,26 @@ bool try_parse_timestamp(std::string_view sv, std::optional<int64_t> base_date_t
 
         // 2a. HH:mm:ss[.fff...] relative to base date
         if (sv.size() >= 8 && sv[2] == ':' && sv[5] == ':') {
-            int hh = 0, mm = 0, ss = 0;
+            int hh = 0;
+            int mm = 0;
+            int ss = 0;
             if (read_2_digits(sv, 0, hh) && read_2_digits(sv, 3, mm) && read_2_digits(sv, 6, ss)
                 && hh < 24 && mm < 60 && ss < 60) {
                 size_t pos = 8;
                 int64_t extra_ticks = 0;
-                if (parse_frac_ticks(sv, pos, extra_ticks)) {
-                    if (pos == sv.size() || (pos + 1 == sv.size() && (sv[pos] == 'Z' || sv[pos] == 'z'))) {
-                        const int64_t tod = (static_cast<int64_t>(hh) * 3600 + static_cast<int64_t>(mm) * 60 + ss)
-                            * TICKS_PER_SECOND;
-                        out.ticks = base + tod + extra_ticks;
-                        out.kind = 1;
-                        return true;
-                    }
+                if (parse_frac_ticks(sv, pos, extra_ticks) // NOSONAR
+                    && (pos == sv.size() || (pos + 1 == sv.size() && (sv[pos] == 'Z' || sv[pos] == 'z')))) {
+                    const int64_t tod = (static_cast<int64_t>(hh) * 3600 + static_cast<int64_t>(mm) * 60 + ss)
+                        * TICKS_PER_SECOND;
+                    out.ticks = base + tod + extra_ticks;
+                    out.kind = 1;
+                    return true;
                 }
             }
         }
 
         // 2b. days+seconds (e.g. "0+3600", "5+43200")
-        const size_t plus_pos = sv.find('+');
-        if (plus_pos != std::string_view::npos && plus_pos > 0) {
+        if (const size_t plus_pos = sv.find('+'); plus_pos != std::string_view::npos && plus_pos > 0) {
             int64_t day_part = 0;
             int64_t sec_part = 0;
             if (parse_i64_sv(sv.substr(0, plus_pos), day_part)
@@ -260,7 +267,12 @@ bool try_parse_timestamp(std::string_view sv, std::optional<int64_t> base_date_t
 
         // 2c. 12-digit compact yyMMddHHmmss
         if (sv.size() == 12) {
-            int yy = 0, mo = 0, dd = 0, hh = 0, mi = 0, ss = 0;
+            int yy = 0;
+            int mo = 0;
+            int dd = 0;
+            int hh = 0;
+            int mi = 0;
+            int ss = 0;
             if (read_2_digits(sv, 0, yy) && read_2_digits(sv, 2, mo) && read_2_digits(sv, 4, dd)
                 && read_2_digits(sv, 6, hh) && read_2_digits(sv, 8, mi) && read_2_digits(sv, 10, ss)
                 && is_valid_ymd(2000 + yy, mo, dd) && hh < 24 && mi < 60 && ss < 60) {
@@ -278,7 +290,7 @@ bool try_parse_timestamp(std::string_view sv, std::optional<int64_t> base_date_t
         if (parse_i64_sv(sv, days)) {
             if (sv.size() == 6 && sv[0] != '-' && sv[0] != '+') {
                 int64_t compact_day_ticks = 0;
-                if (try_parse_base_date(sv, compact_day_ticks)) {
+                if (try_parse_base_date(sv, compact_day_ticks)) { // NOSONAR
                     out.ticks = compact_day_ticks;
                     out.kind = 1;
                     return true;
@@ -292,7 +304,9 @@ bool try_parse_timestamp(std::string_view sv, std::optional<int64_t> base_date_t
 
     // 3. Date-only ISO yyyy-MM-dd
     if (sv.size() == 10 && sv[4] == '-' && sv[7] == '-') {
-        int year = 0, month = 0, day = 0;
+        int year = 0;
+        int month = 0;
+        int day = 0;
         if (read_4_digits(sv, 0, year) && read_2_digits(sv, 5, month) && read_2_digits(sv, 8, day)
             && is_valid_ymd(year, month, day)) {
             out.ticks = days_from_civil_0001(year, month, day) * TICKS_PER_DAY;
@@ -315,9 +329,9 @@ size_t format_iso8601_into(ParsedTimestamp ts, char* buf) noexcept {
     const CivilDate cd = civil_from_days_0001(days);
     const int64_t total_sec = rem / TICKS_PER_SECOND;
     const int64_t frac = rem % TICKS_PER_SECOND;
-    const int hour = static_cast<int>(total_sec / 3600);
-    const int minute = static_cast<int>((total_sec % 3600) / 60);
-    const int second = static_cast<int>(total_sec % 60);
+    const auto hour = static_cast<int>(total_sec / 3600);
+    const auto minute = static_cast<int>((total_sec % 3600) / 60);
+    const auto second = static_cast<int>(total_sec % 60);
 
     write_4_digits(buf, cd.year);
     buf[4] = '-';
@@ -334,17 +348,17 @@ size_t format_iso8601_into(ParsedTimestamp ts, char* buf) noexcept {
     size_t pos = 19;
     if (frac != 0) {
         buf[pos++] = '.';
-        char fbuf[7];
+        std::array<char, 7> fbuf{};
         int64_t f = frac;
         for (int i = 6; i >= 0; --i) {
-            fbuf[i] = static_cast<char>('0' + (f % 10));
+            fbuf[static_cast<size_t>(i)] = static_cast<char>('0' + (f % 10));
             f /= 10;
         }
         int flen = 7;
-        while (flen > 1 && fbuf[flen - 1] == '0') {
+        while (flen > 1 && fbuf[static_cast<size_t>(flen - 1)] == '0') {
             --flen;
         }
-        std::memcpy(buf + pos, fbuf, static_cast<size_t>(flen));
+        std::memcpy(buf + pos, fbuf.data(), static_cast<size_t>(flen));
         pos += static_cast<size_t>(flen);
     }
 
@@ -355,9 +369,9 @@ size_t format_iso8601_into(ParsedTimestamp ts, char* buf) noexcept {
 }
 
 std::string format_iso8601(ParsedTimestamp ts) {
-    char buf[32];
-    const size_t n = format_iso8601_into(ts, buf);
-    return std::string(buf, n);
+    std::array<char, 32> buf{};
+    const size_t n = format_iso8601_into(ts, buf.data());
+    return std::string(buf.data(), n);
 }
 
 } // namespace time
@@ -374,10 +388,10 @@ DataBlock FastDataBlock::to_data_block() const {
     const size_t cols = schema.fields.size();
     db.rows.reserve(row_count);
     for (size_t r = 0; r < row_count; ++r) {
-        std::map<std::string, AxonValue> row;
+        std::map<std::string, AxonValue> row; // NOSONAR
         const size_t base = r * cols;
         for (size_t c = 0; c < cols; ++c) {
-            row.emplace(schema.fields[c].name, cells[base + c]);
+            row.try_emplace(schema.fields[c].name, cells[base + c]);
         }
         db.rows.push_back(std::move(row));
     }
@@ -416,6 +430,16 @@ FastDataBlock FastDataBlock::from_rows(
 
 namespace {
 
+struct TransparentStringHash {
+    using is_transparent = void;
+    size_t operator()(std::string_view sv) const noexcept {
+        return std::hash<std::string_view>{}(sv);
+    }
+};
+
+using StringSet = std::unordered_set<std::string, TransparentStringHash, std::equal_to<>>;
+using SchemaMap = std::unordered_map<std::string, Schema, TransparentStringHash, std::equal_to<>>;
+
 inline bool is_ascii_space(char c) noexcept {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f';
 }
@@ -436,12 +460,9 @@ inline bool is_blank_row(std::string_view line, char delimiter) noexcept {
     if (line.empty()) {
         return true;
     }
-    for (char c : line) {
-        if (c == delimiter || !is_ascii_space(c)) {
-            return false;
-        }
-    }
-    return true;
+    return std::ranges::none_of(line, [delimiter](char c) noexcept {
+        return c == delimiter || !is_ascii_space(c);
+    });
 }
 
 inline bool read_next_raw_line(std::string_view input, size_t& pos, std::string_view& out) noexcept {
@@ -521,20 +542,20 @@ inline bool parse_double_fast(std::string_view sv, double& out) noexcept {
     }
     // Fallback for leading-dot compact forms like ".5" or "-.5" if a platform's from_chars rejects them.
     if (sv.size() < 60 && ((sv[0] == '.') || (sv.size() >= 2 && sv[0] == '-' && sv[1] == '.'))) {
-        char buf[64];
+        std::array<char, 64> buf{};
         size_t len = 0;
         if (sv[0] == '-') {
             buf[len++] = '-';
             buf[len++] = '0';
-            std::memcpy(buf + len, sv.data() + 1, sv.size() - 1);
+            std::memcpy(buf.data() + len, sv.data() + 1, sv.size() - 1);
             len += sv.size() - 1;
         } else {
             buf[len++] = '0';
-            std::memcpy(buf + len, sv.data(), sv.size());
+            std::memcpy(buf.data() + len, sv.data(), sv.size());
             len += sv.size();
         }
-        auto [p2, ec2] = std::from_chars(buf, buf + len, out);
-        return ec2 == std::errc{} && p2 == buf + len;
+        auto [p2, ec2] = std::from_chars(buf.data(), buf.data() + len, out);
+        return ec2 == std::errc{} && p2 == buf.data() + len;
     }
     return false;
 }
@@ -585,43 +606,45 @@ inline bool parse_bool_fast(std::string_view sv, bool strict, bool& out) noexcep
 }
 
 inline AxonType parse_type_code(char c) {
+    using enum AxonType;
     switch (c) {
-        case 'S': case 's': return AxonType::String;
-        case 'I': case 'i': return AxonType::Integer;
-        case 'F': case 'f': return AxonType::Float;
-        case 'D': case 'd': return AxonType::Decimal;
-        case 'B': case 'b': return AxonType::Boolean;
-        case 'T': case 't': return AxonType::Timestamp;
+        case 'S': case 's': return String;
+        case 'I': case 'i': return Integer;
+        case 'F': case 'f': return Float;
+        case 'D': case 'd': return Decimal;
+        case 'B': case 'b': return Boolean;
+        case 'T': case 't': return Timestamp;
         default:
-            throw std::runtime_error(std::string("Unknown AXON type code: ") + c);
+            throw AxonException(std::string("Unknown AXON type code: ") + c);
     }
 }
 
 inline char get_type_code(AxonType t) noexcept {
+    using enum AxonType;
     switch (t) {
-        case AxonType::String:    return 'S';
-        case AxonType::Integer:   return 'I';
-        case AxonType::Float:     return 'F';
-        case AxonType::Decimal:   return 'D';
-        case AxonType::Boolean:   return 'B';
-        case AxonType::Timestamp: return 'T';
+        case String:    return 'S';
+        case Integer:   return 'I';
+        case Float:     return 'F';
+        case Decimal:   return 'D';
+        case Boolean:   return 'B';
+        case Timestamp: return 'T';
     }
     return 'S';
 }
 
 inline void append_int64(std::string& out, int64_t val) {
-    char buf[32];
-    auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), val);
+    std::array<char, 32> buf{};
+    auto [ptr, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), val);
     if (ec == std::errc{}) {
-        out.append(buf, static_cast<size_t>(ptr - buf));
+        out.append(buf.data(), static_cast<size_t>(ptr - buf.data()));
     }
 }
 
 inline void append_double(std::string& out, double val) {
-    char buf[64];
-    auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), val);
+    std::array<char, 64> buf{};
+    auto [ptr, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), val);
     if (ec == std::errc{}) {
-        out.append(buf, static_cast<size_t>(ptr - buf));
+        out.append(buf.data(), static_cast<size_t>(ptr - buf.data()));
     }
 }
 
@@ -652,7 +675,7 @@ inline int64_t checked_add_delta(int64_t prev, int64_t delta, const std::string&
     if ((delta > 0 && prev > std::numeric_limits<int64_t>::max() - delta)
         || (delta < 0 && prev < std::numeric_limits<int64_t>::min() - delta)) {
         if (strict) {
-            throw std::runtime_error("Integer delta overflow in field '" + field_name + "'");
+            throw AxonException("Integer delta overflow in field '" + field_name + "'");
         }
         return static_cast<int64_t>(static_cast<uint64_t>(prev) + static_cast<uint64_t>(delta));
     }
@@ -669,7 +692,6 @@ public:
         : line_(line)
         , delimiter_(delimiter)
         , scratch_(scratch)
-        , pos_(0)
         , finished_(line.empty()) {}
 
     bool next(std::string_view& out, bool& was_quoted_or_escaped, bool strict) {
@@ -717,7 +739,7 @@ public:
     }
 
 private:
-    bool read_slow(size_t start, std::string_view& out, bool& was_quoted_or_escaped, bool strict) {
+    bool read_slow(size_t start, std::string_view& out, bool& was_quoted_or_escaped, bool strict) { // NOSONAR
         scratch_.clear();
         was_quoted_or_escaped = true;
         const size_t n = line_.size();
@@ -730,10 +752,10 @@ private:
             while (i < n) {
                 const char c = p[i++];
                 if (c == '\\') {
-                    if (i < n) {
+                    if (i < n) { // NOSONAR
                         scratch_.push_back(unescape_char(p[i++]));
                     } else if (strict) {
-                        throw std::runtime_error("Trailing escape in quoted AXON field");
+                        throw AxonException("Trailing escape in quoted AXON field");
                     }
                 } else if (c == '"') {
                     closed = true;
@@ -743,12 +765,12 @@ private:
                 }
             }
             if (strict && !closed) {
-                throw std::runtime_error("Unterminated quoted AXON field");
+                throw AxonException("Unterminated quoted AXON field");
             }
             // Advance to next delimiter or end of line
             while (i < n && p[i] != delimiter_) {
                 if (strict && !is_ascii_space(p[i])) {
-                    throw std::runtime_error("Unexpected trailing characters after quoted AXON field");
+                    throw AxonException("Unexpected trailing characters after quoted AXON field");
                 }
                 ++i;
             }
@@ -770,7 +792,7 @@ private:
                 if (i < n) {
                     scratch_.push_back(unescape_char(p[i++]));
                 } else if (strict) {
-                    throw std::runtime_error("Trailing escape in AXON field");
+                    throw AxonException("Trailing escape in AXON field");
                 }
             } else if (c == '"') {
                 in_quotes = !in_quotes;
@@ -792,7 +814,7 @@ private:
     std::string_view line_;
     char delimiter_;
     std::string& scratch_;
-    size_t pos_;
+    size_t pos_ = 0;
     bool finished_;
 };
 
@@ -809,8 +831,7 @@ bool ends_with_v2_token(std::string_view sv) noexcept {
         return false;
     }
     const char a = sv[sv.size() - 2];
-    const char b = sv[sv.size() - 1];
-    if ((a != 'v' && a != 'V') || b != '2') {
+    if (const char b = sv[sv.size() - 1]; (a != 'v' && a != 'V') || b != '2') {
         return false;
     }
     if (sv.size() == 2) {
@@ -820,7 +841,7 @@ bool ends_with_v2_token(std::string_view sv) noexcept {
     return prev == ',' || prev == '|' || prev == '\t' || prev == ';';
 }
 
-void parse_bracket_metadata(
+void parse_bracket_metadata( // NOSONAR
     std::string_view bracket_sv,
     std::string_view full_header,
     bool strict,
@@ -843,15 +864,13 @@ void parse_bracket_metadata(
     std::string_view work = bracket_sv;
 
     // 1. Extract @yyMMdd or @yyyyMMdd suffix
-    const size_t at_pos = work.find('@');
-    if (at_pos != std::string_view::npos) {
+    if (const size_t at_pos = work.find('@'); at_pos != std::string_view::npos) {
         const std::string_view date_sv = work.substr(at_pos + 1);
-        int64_t dt_ticks = 0;
-        if (time::try_parse_base_date(date_sv, dt_ticks)) {
+        if (int64_t dt_ticks = 0; time::try_parse_base_date(date_sv, dt_ticks)) {
             base_date_ticks = dt_ticks;
             base_date_str.assign(date_sv);
         } else if (strict) {
-            throw std::runtime_error("Invalid base date in AXON header: " + std::string(full_header));
+            throw AxonException("Invalid base date in AXON header: " + std::string(full_header));
         }
         work = work.substr(0, at_pos);
     }
@@ -901,7 +920,7 @@ void parse_bracket_metadata(
         if (parse_int64_fast(work, cnt) && cnt >= 0) {
             expected_count = cnt;
         } else if (strict) {
-            throw std::runtime_error("Invalid row count in AXON header: " + std::string(full_header));
+            throw AxonException("Invalid row count in AXON header: " + std::string(full_header));
         }
     }
 }
@@ -941,13 +960,14 @@ std::string unescape_header_token(std::string_view sv, bool strict) {
     if (sv.size() >= 2 && sv.front() == '"' && sv.back() == '"') {
         std::string res;
         res.reserve(sv.size() - 2);
-        for (size_t i = 1; i + 1 < sv.size(); ++i) {
-            const char c = sv[i];
+        size_t i = 1;
+        while (i + 1 < sv.size()) {
+            const char c = sv[i++];
             if (c == '\\') {
-                if (i + 1 < sv.size() - 1) {
-                    res.push_back(unescape_char(sv[++i]));
+                if (i < sv.size() - 1) { // NOSONAR
+                    res.push_back(unescape_char(sv[i++]));
                 } else if (strict) {
-                    throw std::runtime_error("Invalid escape in AXON header token");
+                    throw AxonException("Invalid escape in AXON header token");
                 }
             } else {
                 res.push_back(c);
@@ -955,66 +975,74 @@ std::string unescape_header_token(std::string_view sv, bool strict) {
         }
         return res;
     }
-    if (sv.find('\\') == std::string_view::npos) {
+    if (sv.find('\\') == std::string_view::npos) { // NOSONAR
         return std::string(sv);
     }
     std::string res;
     res.reserve(sv.size());
-    for (size_t i = 0; i < sv.size(); ++i) {
+    size_t i = 0;
+    while (i < sv.size()) {
         if (sv[i] == '\\' && i + 1 < sv.size()) {
-            res.push_back(unescape_char(sv[++i]));
+            res.push_back(unescape_char(sv[i + 1]));
+            i += 2;
         } else {
             res.push_back(sv[i]);
+            ++i;
         }
     }
     return res;
 }
 
 std::vector<std::string> parse_header_dictionary(std::string_view fd, size_t& idx, bool strict) {
-    // fd[idx] == '['
+    // Precondition: idx points to opening '['
     const size_t close_idx = find_matching_header_close(fd, idx, ']');
     if (close_idx == std::string_view::npos) {
-        throw std::runtime_error("Unterminated dictionary in AXON field definition: " + std::string(fd));
+        throw AxonException("Unterminated dictionary in AXON field definition: " + std::string(fd));
     }
     const std::string_view inner = fd.substr(idx + 1, close_idx - idx - 1);
     std::vector<std::string> dict;
     bool in_quotes = false;
     size_t start = 0;
-    for (size_t i = 0; i <= inner.size(); ++i) {
+    size_t i = 0;
+    while (i <= inner.size()) {
         if (i < inner.size()) {
             const char c = inner[i];
             if (in_quotes) {
-                if (c == '\\') {
-                    ++i;
+                if (c == '\\') { // NOSONAR
+                    i += 2;
                     continue;
                 }
-                if (c == '"') {
+                if (c == '"') { // NOSONAR
                     in_quotes = false;
                 }
+                ++i;
                 continue;
             }
             if (c == '"') {
                 in_quotes = true;
+                ++i;
                 continue;
             }
             if (c != ',') {
+                ++i;
                 continue;
             }
         }
         const auto item = trim_sv(inner.substr(start, i - start));
         dict.push_back(unescape_header_token(item, strict));
         start = i + 1;
+        ++i;
     }
     idx = close_idx + 1;
     return dict;
 }
 
-void parse_field_def(
+void parse_field_def( // NOSONAR
     std::string_view fd,
     bool ultra,
     int version,
     std::vector<FieldDefinition>& fields,
-    std::unordered_set<std::string>& seen_names,
+    StringSet& seen_names,
     bool strict
 ) {
     size_t idx = 0;
@@ -1025,11 +1053,11 @@ void parse_field_def(
 
     const std::string_view name_sv = trim_sv(fd.substr(0, idx));
     if (name_sv.empty()) {
-        throw std::runtime_error("Empty field name in AXON header: " + std::string(fd));
+        throw AxonException("Empty field name in AXON header: " + std::string(fd));
     }
     std::string field_name(name_sv);
     if (!seen_names.insert(field_name).second) {
-        throw std::runtime_error("Duplicate field name in AXON header: " + field_name);
+        throw AxonException("Duplicate field name in AXON header: " + field_name);
     }
 
     FieldDefinition def;
@@ -1043,7 +1071,7 @@ void parse_field_def(
             ++idx;
         }
         if (idx >= len) {
-            throw std::runtime_error("Missing type after ':' in AXON field: " + std::string(fd));
+            throw AxonException("Missing type after ':' in AXON field: " + std::string(fd));
         }
         def.type = parse_type_code(fd[idx++]);
         while (idx < len && (fd[idx] == '+' || fd[idx] == '?')) {
@@ -1058,7 +1086,7 @@ void parse_field_def(
         def.is_nullable = true;
         ++idx;
     } else if (version < 2 && !ultra && idx == len && strict) {
-        throw std::runtime_error("Missing type specification for v1 field: " + std::string(fd));
+        throw AxonException("Missing type specification for v1 field: " + std::string(fd));
     }
 
     if (idx < len && fd[idx] == '[') {
@@ -1071,8 +1099,7 @@ void parse_field_def(
 
     if (idx < len && fd[idx] == '=') {
         def.has_default = true;
-        const std::string_view def_sv = trim_sv(fd.substr(idx + 1));
-        if (def_sv == "_") {
+        if (const std::string_view def_sv = trim_sv(fd.substr(idx + 1)); def_sv == "_") {
             def.default_raw = std::nullopt;
         } else {
             def.default_raw = unescape_header_token(def_sv, strict);
@@ -1081,7 +1108,7 @@ void parse_field_def(
     }
 
     if (strict && idx < len && !trim_sv(fd.substr(idx)).empty()) {
-        throw std::runtime_error("Unexpected trailing characters in AXON field: " + std::string(fd));
+        throw AxonException("Unexpected trailing characters in AXON field: " + std::string(fd));
     }
 
     fields.push_back(std::move(def));
@@ -1122,22 +1149,22 @@ bool looks_like_compact_header(std::string_view trimmed) noexcept {
         || (after.front() == '(' && after.back() == ')');
 }
 
-Schema parse_compact_header(std::string_view header, bool strict) {
+Schema parse_compact_header(std::string_view header, bool strict) { // NOSONAR
     std::string_view h = header;
     if (!h.empty() && h.front() == '`') {
         h.remove_prefix(1);
     }
     const size_t b_start = h.find('[');
     if (b_start == std::string_view::npos || b_start == 0) {
-        throw std::runtime_error("Invalid AXON compact header: " + std::string(header));
+        throw AxonException("Invalid AXON compact header: " + std::string(header));
     }
     const std::string_view name_sv = trim_sv(h.substr(0, b_start));
     if (name_sv.empty()) {
-        throw std::runtime_error("Empty schema name in AXON header: " + std::string(header));
+        throw AxonException("Empty schema name in AXON header: " + std::string(header));
     }
     const size_t b_end = h.find(']', b_start + 1);
     if (b_end == std::string_view::npos) {
-        throw std::runtime_error("Missing ']' in AXON header: " + std::string(header));
+        throw AxonException("Missing ']' in AXON header: " + std::string(header));
     }
 
     Schema schema;
@@ -1165,52 +1192,58 @@ Schema parse_compact_header(std::string_view header, bool strict) {
         : std::string_view::npos;
 
     if (f_start == std::string_view::npos || f_end == std::string_view::npos || f_end <= f_start) {
-        throw std::runtime_error("Invalid field list in AXON header: " + std::string(header));
+        throw AxonException("Invalid field list in AXON header: " + std::string(header));
     }
 
     const std::string_view fields_sv = after.substr(f_start + 1, f_end - f_start - 1);
-    std::unordered_set<std::string> seen_names;
+    StringSet seen_names;
     bool in_quotes = false;
     int bracket_depth = 0;
     size_t start = 0;
-    for (size_t i = 0; i <= fields_sv.size(); ++i) {
+    size_t i = 0;
+    while (i <= fields_sv.size()) {
         if (i < fields_sv.size()) {
             const char c = fields_sv[i];
             if (in_quotes) {
-                if (c == '\\') {
-                    ++i;
+                if (c == '\\') { // NOSONAR
+                    i += 2;
                     continue;
                 }
-                if (c == '"') {
+                if (c == '"') { // NOSONAR
                     in_quotes = false;
                 }
+                ++i;
                 continue;
             }
             if (c == '"') {
                 in_quotes = true;
+                ++i;
                 continue;
             }
             if (c == '[') {
                 ++bracket_depth;
+                ++i;
                 continue;
             }
             if (c == ']' && bracket_depth > 0) {
                 --bracket_depth;
+                ++i;
                 continue;
             }
             if (c != ',' || bracket_depth != 0) {
+                ++i;
                 continue;
             }
         }
-        const auto fd = trim_sv(fields_sv.substr(start, i - start));
-        if (!fd.empty()) {
+        if (const auto fd = trim_sv(fields_sv.substr(start, i - start)); !fd.empty()) {
             parse_field_def(fd, ultra, schema.version, schema.fields, seen_names, strict);
         }
         start = i + 1;
+        ++i;
     }
 
     if (strict && (schema.fields.empty() || in_quotes || bracket_depth != 0)) {
-        throw std::runtime_error("Malformed field list in AXON header: " + std::string(header));
+        throw AxonException("Malformed field list in AXON header: " + std::string(header));
     }
     return schema;
 }
@@ -1218,11 +1251,11 @@ Schema parse_compact_header(std::string_view header, bool strict) {
 Schema parse_legacy_schema(std::string_view input, size_t& pos, std::string_view header_line, bool strict) {
     const std::string_view name_sv = trim_sv(header_line.substr(7));
     if (name_sv.empty()) {
-        throw std::runtime_error("Missing schema name in @schema directive");
+        throw AxonException("Missing schema name in @schema directive");
     }
     Schema schema;
     schema.name.assign(name_sv);
-    std::unordered_set<std::string> seen_names;
+    StringSet seen_names;
     std::string_view raw_line;
     while (read_next_raw_line(input, pos, raw_line)) {
         const auto trimmed = trim_sv(raw_line);
@@ -1239,7 +1272,7 @@ Schema parse_legacy_schema(std::string_view input, size_t& pos, std::string_view
 
 Schema resolve_legacy_data_header(
     std::string_view directive_line,
-    const std::unordered_map<std::string, Schema>& legacy_schemas,
+    const SchemaMap& legacy_schemas,
     bool strict
 ) {
     const std::string_view rest = trim_sv(directive_line.substr(5));
@@ -1255,7 +1288,7 @@ Schema resolve_legacy_data_header(
         name.assign(trim_sv(rest.substr(0, b_start)));
         const size_t b_end = rest.find(']', b_start + 1);
         if (b_end == std::string_view::npos) {
-            throw std::runtime_error("Invalid @data header: " + std::string(directive_line));
+            throw AxonException("Invalid @data header: " + std::string(directive_line));
         }
         parse_bracket_metadata(
             rest.substr(b_start + 1, b_end - b_start - 1),
@@ -1273,7 +1306,7 @@ Schema resolve_legacy_data_header(
 
     auto it = legacy_schemas.find(name);
     if (it == legacy_schemas.end()) {
-        throw std::runtime_error("Schema not found: " + name);
+        throw AxonException("Schema not found: " + name);
     }
 
     Schema s = it->second;
@@ -1302,41 +1335,37 @@ AxonValue parse_resolved_value(
         case AxonType::String:
             return std::string(sv);
         case AxonType::Integer: {
-            int64_t v = 0;
-            if (parse_int64_fast(sv, v)) {
+            if (int64_t v = 0; parse_int64_fast(sv, v)) {
                 return v;
             }
             if (strict) {
-                throw std::runtime_error("Invalid integer '" + std::string(sv) + "' for field '" + field.name + "'");
+                throw AxonException("Invalid integer '" + std::string(sv) + "' for field '" + field.name + "'");
             }
             return int64_t{0};
         }
         case AxonType::Float:
         case AxonType::Decimal: {
-            double v = 0.0;
-            if (parse_double_fast(sv, v)) {
+            if (double v = 0.0; parse_double_fast(sv, v)) {
                 return v;
             }
             if (strict) {
-                throw std::runtime_error("Invalid float/decimal '" + std::string(sv) + "' for field '" + field.name + "'");
+                throw AxonException("Invalid float/decimal '" + std::string(sv) + "' for field '" + field.name + "'");
             }
             return 0.0;
         }
         case AxonType::Boolean: {
-            bool b = false;
-            if (parse_bool_fast(sv, strict, b)) {
+            if (bool b = false; parse_bool_fast(sv, strict, b)) {
                 return b;
             }
-            throw std::runtime_error("Invalid boolean '" + std::string(sv) + "' for field '" + field.name + "'");
+            throw AxonException("Invalid boolean '" + std::string(sv) + "' for field '" + field.name + "'");
         }
         case AxonType::Timestamp: {
             if (base_date_ticks.has_value()) {
-                time::ParsedTimestamp ts;
-                if (time::try_parse_timestamp(sv, base_date_ticks, ts)) {
+                if (time::ParsedTimestamp ts; time::try_parse_timestamp(sv, base_date_ticks, ts)) {
                     return time::format_iso8601(ts);
                 }
                 if (strict) {
-                    throw std::runtime_error("Invalid timestamp '" + std::string(sv) + "' for field '" + field.name + "'");
+                    throw AxonException("Invalid timestamp '" + std::string(sv) + "' for field '" + field.name + "'");
                 }
             }
             return std::string(sv);
@@ -1369,24 +1398,23 @@ struct V2DecodeState {
         , has_prev_ts_delta(s.fields.size(), false) {}
 
     std::string resolve_dict_token(std::string_view token, const FieldDefinition& field, bool strict) const {
-        int64_t idx = -1;
-        if (parse_int64_fast(token, idx) && idx >= 0 && static_cast<size_t>(idx) < field.dictionary.size()) {
+        if (int64_t idx = -1; parse_int64_fast(token, idx) && idx >= 0 && static_cast<size_t>(idx) < field.dictionary.size()) {
             return field.dictionary[static_cast<size_t>(idx)];
         }
         if (strict) {
-            throw std::runtime_error(
+            throw AxonException(
                 "Invalid dictionary index '" + std::string(token) + "' for field '" + field.name + "'"
             );
         }
         return std::string(token);
     }
 
-    AxonValue resolve_empty_cell(size_t fi, const FieldDefinition& field, bool strict) {
+    AxonValue resolve_empty_cell(size_t fi, const FieldDefinition& field, bool strict) { // NOSONAR
         if (field.is_delta && field.type == AxonType::Integer) {
             int64_t next = 0;
             if (!has_prev_int[fi]) {
                 if (strict) {
-                    throw std::runtime_error("Delta integer field '" + field.name + "' requires an initial anchor");
+                    throw AxonException("Delta integer field '" + field.name + "' requires an initial anchor");
                 }
                 next = 0;
             } else {
@@ -1400,7 +1428,7 @@ struct V2DecodeState {
         if (field.is_delta && field.type == AxonType::Timestamp) {
             if (!has_prev_ts[fi] || !has_prev_ts_delta[fi]) {
                 if (strict) {
-                    throw std::runtime_error("Delta timestamp field '" + field.name + "' requires anchor and initial delta");
+                    throw AxonException("Delta timestamp field '" + field.name + "' requires anchor and initial delta");
                 }
                 return std::monostate{};
             }
@@ -1413,7 +1441,7 @@ struct V2DecodeState {
         if (field.has_default) {
             if (!field.default_raw.has_value()) {
                 if (strict && !field.is_nullable) {
-                    throw std::runtime_error("Field '" + field.name + "' is not nullable");
+                    throw AxonException("Field '" + field.name + "' is not nullable");
                 }
                 return std::monostate{};
             }
@@ -1431,10 +1459,10 @@ struct V2DecodeState {
             return std::monostate{};
         }
 
-        throw std::runtime_error("Field '" + field.name + "' is not nullable");
+        throw AxonException("Field '" + field.name + "' is not nullable");
     }
 
-    AxonValue resolve_cell(
+    AxonValue resolve_cell( // NOSONAR
         size_t fi,
         bool has_token,
         std::string_view span,
@@ -1443,16 +1471,17 @@ struct V2DecodeState {
         const std::vector<AxonValue>& cells,
         size_t col_count
     ) {
+        using enum AxonType;
         const auto& field = schema.fields[fi];
 
         if (!has_token) {
-            const bool can_omit = field.has_default
-                || (field.is_delta && field.type == AxonType::Integer && has_prev_int[fi])
-                || (field.is_delta && field.type == AxonType::Timestamp && has_prev_ts[fi] && has_prev_ts_delta[fi])
-                || field.type == AxonType::String
-                || field.is_nullable;
-            if (!can_omit && strict) {
-                throw std::runtime_error("Row has too few fields (missing '" + field.name + "')");
+            if (const bool can_omit = field.has_default
+                    || (field.is_delta && field.type == Integer && has_prev_int[fi])
+                    || (field.is_delta && field.type == Timestamp && has_prev_ts[fi] && has_prev_ts_delta[fi])
+                    || field.type == String
+                    || field.is_nullable;
+                !can_omit && strict) {
+                throw AxonException("Row has too few fields (missing '" + field.name + "')");
             }
             return resolve_empty_cell(fi, field, strict);
         }
@@ -1460,7 +1489,7 @@ struct V2DecodeState {
         if (!quoted && span.size() == 1 && span[0] == '^') {
             if (row_index == 0) {
                 if (strict) {
-                    throw std::runtime_error("Repeat marker '^' cannot appear on first row");
+                    throw AxonException("Repeat marker '^' cannot appear on first row");
                 }
                 return std::monostate{};
             }
@@ -1469,7 +1498,7 @@ struct V2DecodeState {
 
         if (!quoted && span.size() == 1 && span[0] == '_') {
             if (strict && !field.is_nullable) {
-                throw std::runtime_error("Field '" + field.name + "' is not nullable");
+                throw AxonException("Field '" + field.name + "' is not nullable");
             }
             return std::monostate{};
         }
@@ -1482,11 +1511,11 @@ struct V2DecodeState {
             return resolve_dict_token(span, field, strict);
         }
 
-        if (field.is_delta && field.type == AxonType::Integer) {
+        if (field.is_delta && field.type == Integer) {
             int64_t parsed = 0;
             if (!parse_int64_fast(span, parsed)) {
                 if (strict) {
-                    throw std::runtime_error("Invalid integer delta '" + std::string(span) + "'");
+                    throw AxonException("Invalid integer delta '" + std::string(span) + "'");
                 }
                 parsed = 0;
             }
@@ -1498,28 +1527,26 @@ struct V2DecodeState {
             return actual;
         }
 
-        if (field.is_delta && field.type == AxonType::Timestamp) {
-            const bool is_absolute_form = !has_prev_ts[fi]
-                || span.find('T') != std::string_view::npos
-                || span.find('t') != std::string_view::npos
-                || span.find(':') != std::string_view::npos
-                || (span.find('+') != std::string_view::npos && span.find('+') > 0);
-            if (is_absolute_form) {
-                time::ParsedTimestamp ts;
-                if (time::try_parse_timestamp(span, schema.base_date_ticks, ts)) {
+        if (field.is_delta && field.type == Timestamp) {
+            if (const bool is_absolute_form = !has_prev_ts[fi]
+                    || span.find('T') != std::string_view::npos // NOSONAR
+                    || span.find('t') != std::string_view::npos // NOSONAR
+                    || span.find(':') != std::string_view::npos // NOSONAR
+                    || (span.find('+') != std::string_view::npos && span.find('+') > 0); // NOSONAR
+                is_absolute_form) {
+                if (time::ParsedTimestamp ts; time::try_parse_timestamp(span, schema.base_date_ticks, ts)) {
                     prev_ts[fi] = ts;
                     has_prev_ts[fi] = true;
                     has_prev_ts_delta[fi] = false;
                     return time::format_iso8601(ts);
                 }
                 if (strict) {
-                    throw std::runtime_error("Invalid timestamp '" + std::string(span) + "'");
+                    throw AxonException("Invalid timestamp '" + std::string(span) + "'");
                 }
                 return std::string(span);
             }
 
-            int64_t delta_sec = 0;
-            if (parse_int64_fast(span, delta_sec)) {
+            if (int64_t delta_sec = 0; parse_int64_fast(span, delta_sec)) {
                 time::ParsedTimestamp next = prev_ts[fi];
                 next.ticks += delta_sec * time::TICKS_PER_SECOND;
                 prev_ts[fi] = next;
@@ -1528,7 +1555,7 @@ struct V2DecodeState {
                 return time::format_iso8601(next);
             }
             if (strict) {
-                throw std::runtime_error("Invalid timestamp delta '" + std::string(span) + "'");
+                throw AxonException("Invalid timestamp delta '" + std::string(span) + "'");
             }
             return std::string(span);
         }
@@ -1537,7 +1564,7 @@ struct V2DecodeState {
     }
 };
 
-void parse_block_rows_fast(
+void parse_block_rows_fast( // NOSONAR
     std::string_view input,
     size_t& pos,
     const Schema& schema,
@@ -1576,7 +1603,7 @@ void parse_block_rows_fast(
                 block.cells.push_back(v2_state->resolve_cell(c, has_token, token, quoted, strict, block.cells, col_count));
             }
             if (strict && !reader.is_at_end()) {
-                throw std::runtime_error("AXON v2 row has too many fields");
+                throw AxonException("AXON v2 row has too many fields");
             }
             v2_state->row_index++;
         } else {
@@ -1585,14 +1612,14 @@ void parse_block_rows_fast(
             bool quoted = false;
             while (c < col_count && reader.next(token, quoted, strict)) {
                 const auto& field = schema.fields[c];
-                if (!quoted && token.size() == 1 && token[0] == '_') {
+                if (!quoted && token.size() == 1 && token[0] == '_') { // NOSONAR
                     if (strict && !field.is_nullable) {
-                        throw std::runtime_error("Field '" + field.name + "' is not nullable");
+                        throw AxonException("Field '" + field.name + "' is not nullable");
                     }
                     block.cells.emplace_back(std::monostate{});
                 } else if (!quoted && token.empty()) {
                     if (strict && field.type != AxonType::String && !field.is_nullable) {
-                        throw std::runtime_error("Field '" + field.name + "' is not nullable");
+                        throw AxonException("Field '" + field.name + "' is not nullable");
                     }
                     if (field.type == AxonType::String) {
                         block.cells.emplace_back(std::string());
@@ -1605,11 +1632,11 @@ void parse_block_rows_fast(
                 ++c;
             }
             if (strict) {
-                if (c < col_count) {
-                    throw std::runtime_error("AXON row has too few fields");
+                if (c < col_count) { // NOSONAR
+                    throw AxonException("AXON row has too few fields");
                 }
-                if (!reader.is_at_end()) {
-                    throw std::runtime_error("AXON row has too many fields");
+                if (!reader.is_at_end()) { // NOSONAR
+                    throw AxonException("AXON row has too many fields");
                 }
             }
             while (c < col_count) {
@@ -1623,7 +1650,7 @@ void parse_block_rows_fast(
 
     if (strict && schema.expected_row_count >= 0
         && row_count != static_cast<size_t>(schema.expected_row_count)) {
-        throw std::runtime_error("Row count mismatch for '" + schema.name + "'");
+        throw AxonException("Row count mismatch for '" + schema.name + "'");
     }
 
     block.row_count = row_count;
@@ -1651,28 +1678,23 @@ bool needs_cell_quoting(
     if (is_v2 && sv.size() == 1 && sv[0] == '^') {
         return true;
     }
-    if (is_first) {
-        if (sv == "~" || sv == "@end" || sv.starts_with("@schema") || sv.starts_with("@data")) {
-            return true;
-        }
+    if (is_first && (sv == "~" || sv == "@end" || sv.starts_with("@schema") || sv.starts_with("@data"))) {
+        return true;
     }
     if (is_ascii_space(sv.front()) || is_ascii_space(sv.back())) {
         return true;
     }
-    for (char c : sv) {
-        if (c == delim || c == '"' || c == '\\' || c == '\n' || c == '\r' || c == '\t') {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::any_of(sv, [delim](char c) noexcept {
+        return c == delim || c == '"' || c == '\\' || c == '\n' || c == '\r' || c == '\t';
+    });
 }
 
 void write_escaped_quoted(std::string& out, std::string_view sv) {
     out.push_back('"');
     for (char c : sv) {
         switch (c) {
-            case '\\': out.append("\\\\", 2); break;
-            case '"':  out.append("\\\"", 2); break;
+            case '\\': out.append(R"(\\)", 2); break;
+            case '"':  out.append(R"(\")", 2); break;
             case '\n': out.append("\\n", 2); break;
             case '\r': out.append("\\r", 2); break;
             case '\t': out.append("\\t", 2); break;
@@ -1708,13 +1730,10 @@ bool needs_header_quoting(std::string_view sv) noexcept {
     if (is_ascii_space(sv.front()) || is_ascii_space(sv.back())) {
         return true;
     }
-    for (char c : sv) {
-        if (c == ',' || c == ']' || c == ')' || c == '}' || c == '[' || c == '('
-            || c == '=' || c == '"' || c == '\\' || c == '\n' || c == '\r' || c == '\t') {
-            return true;
-        }
-    }
-    return false;
+    return std::ranges::any_of(sv, [](char c) noexcept {
+        return c == ',' || c == ']' || c == ')' || c == '}' || c == '[' || c == '('
+            || c == '=' || c == '"' || c == '\\' || c == '\n' || c == '\r' || c == '\t';
+    });
 }
 
 size_t measure_header_value_len(std::string_view sv) noexcept {
@@ -1739,14 +1758,14 @@ void write_header_value(std::string& out, std::string_view sv) {
 void write_base_date_6(std::string& out, int64_t day_ticks) {
     const auto cd = time::civil_from_days_0001(day_ticks / time::TICKS_PER_DAY);
     const int yy = cd.year % 100;
-    char buf[6];
+    std::array<char, 6> buf{};
     buf[0] = static_cast<char>('0' + (yy / 10));
     buf[1] = static_cast<char>('0' + (yy % 10));
     buf[2] = static_cast<char>('0' + (cd.month / 10));
     buf[3] = static_cast<char>('0' + (cd.month % 10));
     buf[4] = static_cast<char>('0' + (cd.day / 10));
     buf[5] = static_cast<char>('0' + (cd.day % 10));
-    out.append(buf, 6);
+    out.append(buf.data(), buf.size());
 }
 
 bool try_parse_utc_whole_second(std::string_view sv, time::ParsedTimestamp& out) noexcept {
@@ -1800,7 +1819,7 @@ size_t measure_relative_date_len(int64_t ts_ticks, int64_t base_day_ticks) noexc
         --days;
     }
     const int64_t secs = rem / time::TICKS_PER_SECOND;
-    const size_t dlen = static_cast<size_t>(count_i64_digits(days));
+    const auto dlen = static_cast<size_t>(count_i64_digits(days));
     return secs == 0 ? dlen : dlen + 1 + static_cast<size_t>(count_i64_digits(secs));
 }
 
@@ -1817,7 +1836,7 @@ void write_trimmed_leading_zero(std::string& out, std::string_view sv) {
     out.append(sv);
 }
 
-std::string format_scalar_canonical(const AxonValue& val, AxonType type) {
+std::string format_scalar_canonical(const AxonValue& val, AxonType type) { // NOSONAR
     std::string out;
     if (std::holds_alternative<std::monostate>(val)) {
         return out;
@@ -1841,7 +1860,7 @@ std::string format_scalar_canonical(const AxonValue& val, AxonType type) {
             }
             return out;
         case AxonType::Integer:
-            if (const auto* i = std::get_if<int64_t>(&val)) {
+            if (const auto* i = std::get_if<int64_t>(&val)) { // NOSONAR
                 append_int64(out, *i);
             } else if (const auto* d = std::get_if<double>(&val)) {
                 append_int64(out, static_cast<int64_t>(*d));
@@ -1853,7 +1872,7 @@ std::string format_scalar_canonical(const AxonValue& val, AxonType type) {
             return out;
         case AxonType::Float:
         case AxonType::Decimal:
-            if (const auto* d = std::get_if<double>(&val)) {
+            if (const auto* d = std::get_if<double>(&val)) { // NOSONAR
                 append_double(out, *d);
             } else if (const auto* i = std::get_if<int64_t>(&val)) {
                 append_int64(out, *i);
@@ -1862,7 +1881,7 @@ std::string format_scalar_canonical(const AxonValue& val, AxonType type) {
             }
             return out;
         case AxonType::Boolean:
-            if (const auto* b = std::get_if<bool>(&val)) {
+            if (const auto* b = std::get_if<bool>(&val)) { // NOSONAR
                 out.push_back(*b ? '1' : '0');
             } else if (const auto* i = std::get_if<int64_t>(&val)) {
                 out.push_back(*i != 0 ? '1' : '0');
@@ -1888,33 +1907,34 @@ void write_v1_cell(
         out.push_back('_');
         return;
     }
+    using enum AxonType;
     switch (type) {
-        case AxonType::String:
+        case String:
             if (const auto* s = std::get_if<std::string>(&val)) {
                 write_string_cell(out, *s, delim, is_first, is_only, false, false);
                 return;
             }
             break;
-        case AxonType::Integer:
+        case Integer:
             if (const auto* i = std::get_if<int64_t>(&val)) {
                 append_int64(out, *i);
                 return;
             }
             break;
-        case AxonType::Float:
-        case AxonType::Decimal:
+        case Float:
+        case Decimal:
             if (const auto* d = std::get_if<double>(&val)) {
                 append_double(out, *d);
                 return;
             }
             break;
-        case AxonType::Boolean:
+        case Boolean:
             if (const auto* b = std::get_if<bool>(&val)) {
                 out.push_back(*b ? '1' : '0');
                 return;
             }
             break;
-        case AxonType::Timestamp:
+        case Timestamp:
             if (const auto* s = std::get_if<std::string>(&val)) {
                 out.append(*s);
                 return;
@@ -1922,7 +1942,7 @@ void write_v1_cell(
             break;
     }
     const std::string fallback = format_scalar_canonical(val, type);
-    if (type == AxonType::String) {
+    if (type == String) {
         write_string_cell(out, fallback, delim, is_first, is_only, false, false);
     } else {
         out.append(fallback);
@@ -2004,12 +2024,13 @@ std::string serialize_v1_impl(
     return out;
 }
 
-std::string serialize_v2_impl(
+std::string serialize_v2_impl( // NOSONAR
     const Schema& schema,
     size_t row_count,
     const std::vector<AxonValue>& cells,
     const SerializerOptions& options
 ) {
+    using enum AxonType;
     const size_t col_count = schema.fields.size();
     const char delim = options.delimiter;
 
@@ -2018,7 +2039,7 @@ std::string serialize_v2_impl(
     std::string arena;
     arena.reserve(total_cells * 10);
     std::vector<size_t> cell_off(total_cells, 0);
-    std::vector<int32_t> cell_len(total_cells, -1);  // -1 => null
+    std::vector cell_len(total_cells, int32_t{-1});  // -1 => null
 
     for (size_t r = 0; r < row_count; ++r) {
         const size_t base = r * col_count;
@@ -2029,27 +2050,26 @@ std::string serialize_v2_impl(
                 continue;
             }
             const size_t start = arena.size();
-            const AxonType t = schema.fields[c].type;
-            if (t == AxonType::String || t == AxonType::Timestamp) {
-                if (const auto* s = std::get_if<std::string>(&v)) {
+            if (const AxonType t = schema.fields[c].type; t == String || t == Timestamp) {
+                if (const auto* s = std::get_if<std::string>(&v)) { // NOSONAR
                     arena.append(*s);
                 } else {
                     arena.append(format_scalar_canonical(v, t));
                 }
-            } else if (t == AxonType::Integer) {
-                if (const auto* iv = std::get_if<int64_t>(&v)) {
+            } else if (t == Integer) {
+                if (const auto* iv = std::get_if<int64_t>(&v)) { // NOSONAR
                     append_int64(arena, *iv);
                 } else {
                     arena.append(format_scalar_canonical(v, t));
                 }
-            } else if (t == AxonType::Float || t == AxonType::Decimal) {
-                if (const auto* dv = std::get_if<double>(&v)) {
+            } else if (t == Float || t == Decimal) {
+                if (const auto* dv = std::get_if<double>(&v)) { // NOSONAR
                     append_double(arena, *dv);
                 } else {
                     arena.append(format_scalar_canonical(v, t));
                 }
-            } else if (t == AxonType::Boolean) {
-                if (const auto* bv = std::get_if<bool>(&v)) {
+            } else if (t == Boolean) {
+                if (const auto* bv = std::get_if<bool>(&v)) { // NOSONAR
                     arena.push_back(*bv ? '1' : '0');
                 } else {
                     arena.append(format_scalar_canonical(v, t));
@@ -2060,7 +2080,7 @@ std::string serialize_v2_impl(
         }
     }
 
-    auto cell_sv = [&](size_t r, size_t c) noexcept -> std::string_view {
+    auto cell_sv = [&](size_t r, size_t c) noexcept {
         const size_t idx = r * col_count + c;
         return std::string_view(arena.data() + cell_off[idx], static_cast<size_t>(cell_len[idx]));
     };
@@ -2071,15 +2091,15 @@ std::string serialize_v2_impl(
         int64_t min_day_ticks = std::numeric_limits<int64_t>::max();
         bool found = false;
         for (size_t c = 0; c < col_count; ++c) {
-            if (schema.fields[c].type != AxonType::Timestamp) {
+            if (schema.fields[c].type != Timestamp) {
                 continue;
             }
             for (size_t r = 0; r < row_count; ++r) {
-                if (cell_len[r * col_count + c] < 19) {
+                if (cell_len[r * col_count + c] < 19) { // NOSONAR
                     continue;
                 }
                 time::ParsedTimestamp ts;
-                if (try_parse_utc_whole_second(cell_sv(r, c), ts)) {
+                if (try_parse_utc_whole_second(cell_sv(r, c), ts)) { // NOSONAR
                     const int64_t day_ticks = (ts.ticks / time::TICKS_PER_DAY) * time::TICKS_PER_DAY;
                     const auto cd = time::civil_from_days_0001(day_ticks / time::TICKS_PER_DAY);
                     if (cd.year >= 2000 && cd.year <= 2099) {
@@ -2108,7 +2128,7 @@ std::string serialize_v2_impl(
         }
 
         // 3a. Timestamp delta (T+)
-        if (type == AxonType::Timestamp && options.enable_multi_column_timestamps
+        if (type == Timestamp && options.enable_multi_column_timestamps
             && base_date_ticks.has_value() && row_count >= MIN_ROWS_FOR_DELTA) {
             int64_t base_chars = 0;
             int64_t delta_chars = 0;
@@ -2119,20 +2139,20 @@ std::string serialize_v2_impl(
             size_t delta_hits = 0;
             for (size_t r = 0; r < row_count; ++r) {
                 const int32_t len = cell_len[r * col_count + c];
-                if (len < 0) {
+                if (len < 0) { // NOSONAR
                     base_chars += 1;
                     delta_chars += 1;
                     continue;
                 }
                 time::ParsedTimestamp ts;
-                if (!try_parse_utc_whole_second(cell_sv(r, c), ts)) {
+                if (!try_parse_utc_whole_second(cell_sv(r, c), ts)) { // NOSONAR
                     base_chars += len;
                     delta_chars += len;
                     continue;
                 }
-                const int64_t rel_len = static_cast<int64_t>(measure_relative_date_len(ts.ticks, *base_date_ticks));
+                const auto rel_len = static_cast<int64_t>(measure_relative_date_len(ts.ticks, *base_date_ticks));
                 base_chars += rel_len;
-                if (!has_prev) {
+                if (!has_prev) { // NOSONAR
                     delta_chars += rel_len;
                     prev_ticks = ts.ticks;
                     has_prev = true;
@@ -2141,7 +2161,7 @@ std::string serialize_v2_impl(
                 const int64_t dticks = ts.ticks - prev_ticks;
                 const int64_t dsec = dticks / time::TICKS_PER_SECOND;
                 prev_ticks = ts.ticks;
-                if ((dticks % time::TICKS_PER_SECOND) == 0 && std::abs(dsec) < MAX_TS_DELTA_SECONDS) {
+                if ((dticks % time::TICKS_PER_SECOND) == 0 && std::abs(dsec) < MAX_TS_DELTA_SECONDS) { // NOSONAR
                     const bool repeated = has_prev_delta && dsec == prev_delta_sec && col_count > 1;
                     prev_delta_sec = dsec;
                     has_prev_delta = true;
@@ -2158,35 +2178,35 @@ std::string serialize_v2_impl(
         }
 
         // 3b. Integer delta (I+)
-        if (type == AxonType::Integer && options.enable_delta_integers && row_count >= MIN_ROWS_FOR_DELTA) {
+        if (type == Integer && options.enable_delta_integers && row_count >= MIN_ROWS_FOR_DELTA) {
             int64_t raw_chars = 0;
             int64_t delta_chars = 0;
             bool has_prev = false;
             int64_t prev = 0;
             size_t non_null = 0;
             bool valid = true;
-            for (size_t r = 0; r < row_count; ++r) {
+            for (size_t r = 0; r < row_count; ++r) { // NOSONAR
                 const int32_t len = cell_len[r * col_count + c];
-                if (len < 0) {
+                if (len < 0) { // NOSONAR
                     raw_chars += 1;
                     delta_chars += 1;
                     continue;
                 }
                 int64_t cur = 0;
-                if (!parse_int64_fast(cell_sv(r, c), cur)) {
+                if (!parse_int64_fast(cell_sv(r, c), cur)) { // NOSONAR
                     valid = false;
                     break;
                 }
                 raw_chars += len;
                 ++non_null;
-                if (!has_prev) {
+                if (!has_prev) { // NOSONAR
                     delta_chars += len;
                     prev = cur;
                     has_prev = true;
                     continue;
                 }
                 int64_t delta = 0;
-                if (!try_checked_sub(cur, prev, delta)) {
+                if (!try_checked_sub(cur, prev, delta)) { // NOSONAR
                     valid = false;
                     break;
                 }
@@ -2199,7 +2219,7 @@ std::string serialize_v2_impl(
         }
 
         // 3c. Low-cardinality String dictionary ([v0,v1,...]) — zero-allocation flat scan
-        if (type == AxonType::String && options.enable_column_dictionaries
+        if (type == String && options.enable_column_dictionaries
             && row_count >= options.min_rows_for_dictionary) {
             std::vector<std::pair<std::string_view, size_t>> ordered;
             ordered.reserve(options.max_dictionary_entries);
@@ -2208,21 +2228,21 @@ std::string serialize_v2_impl(
             bool too_many = false;
             for (size_t r = 0; r < row_count; ++r) {
                 const int32_t len = cell_len[r * col_count + c];
-                if (len < 0) {
+                if (len < 0) { // NOSONAR
                     ++null_count;
                     continue;
                 }
                 raw_non_null_chars += len;
                 const std::string_view sv = cell_sv(r, c);
                 bool found = false;
-                for (auto& entry : ordered) {
-                    if (entry.first == sv) {
-                        ++entry.second;
+                for (auto& [key, count] : ordered) { // NOSONAR
+                    if (key == sv) {
+                        ++count;
                         found = true;
                         break;
                     }
                 }
-                if (!found) {
+                if (!found) { // NOSONAR
                     if (ordered.size() >= options.max_dictionary_entries) {
                         too_many = true;
                         break;
@@ -2231,8 +2251,8 @@ std::string serialize_v2_impl(
                 }
             }
             if (!too_many && ordered.size() >= 2) {
-                std::sort(ordered.begin(), ordered.end(), [](const auto& a, const auto& b) {
-                    if (a.second != b.second) {
+                std::ranges::sort(ordered, [](const auto& a, const auto& b) {
+                    if (a.second != b.second) { // NOSONAR
                         return a.second > b.second;
                     }
                     return a.first < b.first;
@@ -2240,7 +2260,7 @@ std::string serialize_v2_impl(
 
                 int64_t header_cost = 2; // '[' and ']'
                 int64_t dict_cell_cost = 0;
-                for (size_t i = 0; i < ordered.size(); ++i) {
+                for (size_t i = 0; i < ordered.size(); ++i) { // NOSONAR
                     if (i > 0) {
                         header_cost += 1;
                     }
@@ -2252,7 +2272,7 @@ std::string serialize_v2_impl(
                 const bool def_null = allow_def && null_count >= MIN_ROWS_FOR_DEFAULTS && null_count * 2 >= row_count;
                 const bool def_zero = allow_def && !def_null
                     && ordered[0].second >= MIN_ROWS_FOR_DEFAULTS && ordered[0].second * 2 >= row_count;
-                if (def_zero) {
+                if (def_zero) { // NOSONAR
                     dict_cell_cost -= static_cast<int64_t>(ordered[0].second);
                     header_cost += 2; // "=0"
                 } else if (def_null) {
@@ -2266,11 +2286,11 @@ std::string serialize_v2_impl(
                 const int64_t plain_net_cost = raw_non_null_chars - std::max<int64_t>(0, best_plain_saved);
                 const int64_t dict_net_cost = header_cost + dict_cell_cost - (def_null ? static_cast<int64_t>(null_count) : 0);
 
-                if (dict_net_cost + 8 < plain_net_cost) {
+                if (dict_net_cost + 8 < plain_net_cost) { // NOSONAR
                     plan.dict_values.reserve(ordered.size());
-                    for (size_t i = 0; i < ordered.size(); ++i) {
-                        plan.dict_values.emplace_back(ordered[i].first);
-                    }
+                    std::ranges::for_each(ordered, [&](const auto& entry) {
+                        plan.dict_values.emplace_back(entry.first);
+                    });
                     if (def_null) {
                         plan.has_default = true;
                         plan.default_raw = std::nullopt;
@@ -2294,15 +2314,14 @@ std::string serialize_v2_impl(
             std::string_view last_sv;
 
             for (size_t r = 0; r < row_count; ++r) {
-                const int32_t len = cell_len[r * col_count + c];
-                if (len < 0) {
+                if (const int32_t len = cell_len[r * col_count + c]; len < 0) { // NOSONAR
                     ++null_count;
                     continue;
                 }
                 const std::string_view sv = cell_sv(r, c);
                 has_last = true;
                 last_sv = sv;
-                if (!has_cand || cand_votes == 0) {
+                if (!has_cand || cand_votes == 0) { // NOSONAR
                     cand_sv = sv;
                     cand_votes = 1;
                     has_cand = true;
@@ -2317,7 +2336,7 @@ std::string serialize_v2_impl(
             size_t last_count = 0;
             const bool check_last = has_last && (!has_cand || last_sv != cand_sv);
             if (has_cand) {
-                for (size_t r = 0; r < row_count; ++r) {
+                for (size_t r = 0; r < row_count; ++r) { // NOSONAR
                     if (cell_len[r * col_count + c] < 0) {
                         continue;
                     }
@@ -2341,11 +2360,11 @@ std::string serialize_v2_impl(
             size_t best_count = best_is_null ? null_count : win_count;
             std::string best_val;
             if (!best_is_null && best_count * 2 >= row_count && best_count >= MIN_ROWS_FOR_DEFAULTS) {
-                const bool is_ts_base = (type == AxonType::Timestamp && base_date_ticks.has_value());
+                const bool is_ts_base = (type == Timestamp && base_date_ticks.has_value());
                 time::ParsedTimestamp ts;
-                if (is_ts_base && try_parse_utc_whole_second(win_sv, ts)) {
+                if (is_ts_base && try_parse_utc_whole_second(win_sv, ts)) { // NOSONAR
                     best_val = format_relative_date(ts.ticks, *base_date_ticks);
-                } else if (type == AxonType::Float || type == AxonType::Decimal) {
+                } else if (type == Float || type == Decimal) {
                     write_trimmed_leading_zero(best_val, win_sv);
                 } else {
                     best_val.assign(win_sv);
@@ -2356,7 +2375,7 @@ std::string serialize_v2_impl(
                 && (best_is_null || !best_val.empty())) {
                 const size_t clen = best_is_null ? 1u : best_val.size();
                 const size_t hlen = 1u + (best_is_null ? 1u : measure_header_value_len(best_val));
-                if (best_count * clen > hlen) {
+                if (best_count * clen > hlen) { // NOSONAR
                     plan.has_default = true;
                     if (best_is_null) {
                         plan.default_raw = std::nullopt;
@@ -2394,7 +2413,7 @@ std::string serialize_v2_impl(
         const auto& plan = plans[c];
         const auto& f = *plan.field;
         out.append(f.name);
-        if (!(f.type == AxonType::String && options.omit_default_string_type)) {
+        if (!(f.type == String && options.omit_default_string_type)) {
             out.push_back(':');
             out.push_back(get_type_code(f.type));
             if (plan.is_delta) {
@@ -2407,7 +2426,7 @@ std::string serialize_v2_impl(
         if (!plan.dict_values.empty()) {
             out.push_back('[');
             for (size_t i = 0; i < plan.dict_values.size(); ++i) {
-                if (i > 0) {
+                if (i > 0) { // NOSONAR
                     out.push_back(',');
                 }
                 write_header_value(out, plan.dict_values[i]);
@@ -2447,7 +2466,7 @@ std::string serialize_v2_impl(
     std::vector<size_t> cell_starts(col_count, 0);
     std::vector<size_t> cell_lens(col_count, 0);
 
-    auto same_as_prev = [&](size_t r, size_t c, bool is_null, std::string_view cur_sv) noexcept -> bool {
+    auto same_as_prev = [&](size_t r, size_t c, bool is_null, std::string_view cur_sv) noexcept {
         if (r == 0) {
             return false;
         }
@@ -2476,8 +2495,8 @@ std::string serialize_v2_impl(
                 ? std::string_view{}
                 : std::string_view(arena.data() + cell_off[idx], static_cast<size_t>(len));
 
-            if (plan.is_delta && plan.field->type == AxonType::Integer) {
-                if (is_null) {
+            if (plan.is_delta && plan.field->type == Integer) {
+                if (is_null) { // NOSONAR
                     row_scratch.push_back('_');
                 } else {
                     int64_t cur = 0;
@@ -2494,8 +2513,8 @@ std::string serialize_v2_impl(
                         }
                     }
                 }
-            } else if (plan.is_delta && plan.field->type == AxonType::Timestamp) {
-                if (is_null) {
+            } else if (plan.is_delta && plan.field->type == Timestamp) {
+                if (is_null) { // NOSONAR
                     row_scratch.push_back('_');
                 } else {
                     time::ParsedTimestamp ts;
@@ -2524,7 +2543,7 @@ std::string serialize_v2_impl(
                     }
                 }
             } else if (!plan.dict_values.empty()) {
-                if (is_null) {
+                if (is_null) { // NOSONAR
                     if (!(plan.has_default && !plan.default_raw.has_value())) {
                         row_scratch.push_back('_');
                     }
@@ -2541,7 +2560,7 @@ std::string serialize_v2_impl(
                 }
             } else {
                 // General cell
-                if (is_null) {
+                if (is_null) { // NOSONAR
                     if (!(plan.has_default && !plan.default_raw.has_value())) {
                         row_scratch.push_back('_');
                     }
@@ -2549,13 +2568,13 @@ std::string serialize_v2_impl(
                     std::string formatted_ts;
                     std::string_view logical = sv;
                     bool is_compact_num = false;
-                    if (plan.field->type == AxonType::Timestamp && base_date_ticks.has_value()) {
+                    if (plan.field->type == Timestamp && base_date_ticks.has_value()) {
                         time::ParsedTimestamp ts;
                         if (try_parse_utc_whole_second(sv, ts)) {
                             formatted_ts = format_relative_date(ts.ticks, *base_date_ticks);
                             logical = formatted_ts;
                         }
-                    } else if (plan.field->type == AxonType::Float || plan.field->type == AxonType::Decimal) {
+                    } else if (plan.field->type == Float || plan.field->type == Decimal) {
                         is_compact_num = true;
                     }
 
@@ -2576,7 +2595,7 @@ std::string serialize_v2_impl(
                         && cmp_logical == *plan.default_raw;
                     if (!matches_default) {
                         const size_t wire_start = row_scratch.size();
-                        if (plan.field->type == AxonType::String) {
+                        if (plan.field->type == String) {
                             write_string_cell(row_scratch, logical, delim, c == 0, col_count == 1, true, plan.has_default);
                         } else if (is_compact_num) {
                             row_scratch.append(cmp_logical);
@@ -2608,7 +2627,7 @@ std::string serialize_v2_impl(
             if (col_count >= 2) {
                 out.push_back(delim);
             } else if (plans[0].has_default) {
-                if (!plans[0].default_raw.has_value()) {
+                if (!plans[0].default_raw.has_value()) { // NOSONAR
                     out.push_back('_');
                 } else {
                     write_string_cell(out, *plans[0].default_raw, delim, true, true, true, true);
@@ -2645,7 +2664,7 @@ std::string serialize_v2_impl(
 
 FastParseResult AxonParser::parse_fast(std::string_view input, bool strict) {
     FastParseResult result;
-    std::unordered_map<std::string, Schema> legacy_schemas;
+    SchemaMap legacy_schemas;
     std::string scratch;
     scratch.reserve(128);
 

@@ -4,6 +4,7 @@ using System.Text;
 
 namespace Axon.SourceGenerators;
 
+#pragma warning disable S1192 // Code-generation templates intentionally repeat C# syntax fragments.
 internal static class Utf8CodeEmitter
 {
     public static void EmitUtf8Members(StringBuilder sb, TypeGenModel model, string i2, string i3)
@@ -249,10 +250,12 @@ internal static class Utf8CodeEmitter
         EmitBatchedUtf8Ops(sb, ops, indent);
     }
 
+#pragma warning disable S3776 // Source generator batches adjacent fixed-size UTF-8 reserve operations.
     private static void EmitBatchedUtf8Ops(
         StringBuilder sb,
         List<(string Unchecked, string Checked, int FixedBytes, string? DynBytes)> ops,
         string indent)
+#pragma warning restore S3776
     {
         var idx = 0;
         while (idx < ops.Count)
@@ -767,7 +770,9 @@ internal static class Utf8CodeEmitter
         sb.Append(iRow).AppendLine("var nlOff = (int)(nl & global::Axon.AxonSimdKernels.OffsetMask);");
     }
 
+#pragma warning disable S3776 // Source generator emits direct SIMD tape-to-struct assignments.
     private static void EmitTapeDirectStructReads(StringBuilder sb, TypeGenModel model, string iRow, int cols, bool inlineMemUtf8)
+#pragma warning restore S3776
     {
         sb.Append(iRow).AppendLine("ref var slot = ref global::System.Runtime.CompilerServices.Unsafe.Add(ref dstRef, written);");
         var allSettable = true;

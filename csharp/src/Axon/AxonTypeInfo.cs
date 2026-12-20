@@ -186,6 +186,7 @@ public abstract class AxonTypeInfo<T>
     /// <returns>The number of rows read from the block.</returns>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     [SuppressMessage("Design", "MA0016:Prefer using collection abstraction instead of implementation", Justification = "Concrete List<T> enables CollectionsMarshal.SetCount and AsSpan fast-path population in source-generated ReadRows.")]
+#pragma warning disable S107 // Public source-generator virtual contract passes ref spans without allocation.
     public virtual int ReadRows(
         ReadOnlySpan<char> input,
         ref int pos,
@@ -197,6 +198,7 @@ public abstract class AxonTypeInfo<T>
         List<T> result,
         ref char[]? scratch,
         AxonStringCache? stringCache)
+#pragma warning restore S107
     {
         var delimiter = schema.Delimiter;
         var blockRows = 0;
@@ -234,6 +236,7 @@ public abstract class AxonTypeInfo<T>
     /// <returns>The number of rows read from the block.</returns>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     [SuppressMessage("Design", "MA0016:Prefer using collection abstraction instead of implementation", Justification = "Concrete List<T> enables CollectionsMarshal.SetCount and AsSpan fast-path population in source-generated ReadRowsUtf8.")]
+#pragma warning disable S107 // Public source-generator virtual contract passes ref spans without allocation.
     public virtual int ReadRowsUtf8(
         ReadOnlySpan<byte> input,
         ref int pos,
@@ -245,6 +248,7 @@ public abstract class AxonTypeInfo<T>
         List<T> result,
         ref byte[]? scratch,
         AxonStringCache? stringCache)
+#pragma warning restore S107
     {
         var delimiter = (byte)schema.Delimiter;
         var blockRows = 0;
@@ -283,6 +287,7 @@ public abstract class AxonTypeInfo<T>
     /// <returns>The number of rows read from the block.</returns>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     [SuppressMessage("Design", "MA0016:Prefer using collection abstraction instead of implementation", Justification = "Concrete List<T> enables CollectionsMarshal.SetCount and AsSpan fast-path population in source-generated ReadRowsUtf8.")]
+#pragma warning disable S107 // Public source-generator virtual contract passes ref cursors without allocation.
     public virtual int ReadRowsUtf8(
         ReadOnlyMemory<byte> input,
         ref int pos,
@@ -294,6 +299,7 @@ public abstract class AxonTypeInfo<T>
         List<T> result,
         ref byte[]? scratch,
         AxonStringCache? stringCache)
+#pragma warning restore S107
     {
         var span = input.Span;
         var delimiter = (byte)schema.Delimiter;
@@ -333,6 +339,7 @@ public abstract class AxonTypeInfo<T>
     /// <param name="stringCache">Optional per-block string deduplication cache.</param>
     /// <returns>The number of rows read, or <c>-1</c> when unsupported.</returns>
     [SuppressMessage("Design", "MA0016:Prefer using collection abstraction instead of implementation", Justification = "Concrete List<T> enables CollectionsMarshal.SetCount and AsSpan fast-path population.")]
+#pragma warning disable S107 // Public source-generator virtual fast-path contract passes ref spans directly.
     public virtual int ReadRowsUtf8Fast(
         ReadOnlySpan<byte> input,
         ref int pos,
@@ -344,6 +351,7 @@ public abstract class AxonTypeInfo<T>
         List<T> result,
         ref byte[]? scratch,
         AxonStringCache? stringCache) => -1;
+#pragma warning restore S107
 
     /// <summary>
     /// Fast-path native UTF-8 block reader from caller-owned <see cref="ReadOnlyMemory{T}"/>
@@ -362,6 +370,7 @@ public abstract class AxonTypeInfo<T>
     /// <param name="stringCache">Optional per-block string deduplication cache.</param>
     /// <returns>The number of rows read, or <c>-1</c> when unsupported.</returns>
     [SuppressMessage("Design", "MA0016:Prefer using collection abstraction instead of implementation", Justification = "Concrete List<T> enables CollectionsMarshal.SetCount and AsSpan fast-path population.")]
+#pragma warning disable S107 // Public source-generator virtual fast-path contract passes memory directly.
     public virtual int ReadRowsUtf8Fast(
         ReadOnlyMemory<byte> input,
         ref int pos,
@@ -373,6 +382,7 @@ public abstract class AxonTypeInfo<T>
         List<T> result,
         ref byte[]? scratch,
         AxonStringCache? stringCache) => -1;
+#pragma warning restore S107
 
     /// <summary>
     /// Zero-GC native UTF-8 block reader writing directly into a caller-owned <see cref="Span{T}"/>
@@ -388,6 +398,7 @@ public abstract class AxonTypeInfo<T>
     /// <param name="scratch">Optional reusable UTF-8 unescape scratch buffer.</param>
     /// <param name="stringCache">Optional per-block string deduplication cache.</param>
     /// <returns>The number of rows written into <paramref name="destination"/>, or <c>-1</c> when unsupported.</returns>
+#pragma warning disable S107 // Public source-generator virtual zero-GC span contract passes parameters directly.
     public virtual int ReadRowsUtf8ToSpan(
         ReadOnlyMemory<byte> input,
         ref int pos,
@@ -397,6 +408,7 @@ public abstract class AxonTypeInfo<T>
         Span<T> destination,
         ref byte[]? scratch,
         AxonStringCache? stringCache) => -1;
+#pragma warning restore S107
 
     /// <summary>
     /// Zero-GC native UTF-8 block reader writing directly into a caller-owned <see cref="Span{T}"/>
@@ -412,6 +424,7 @@ public abstract class AxonTypeInfo<T>
     /// <param name="scratch">Optional reusable UTF-8 unescape scratch buffer.</param>
     /// <param name="stringCache">Optional per-block string deduplication cache.</param>
     /// <returns>The number of rows written into <paramref name="destination"/>, or <c>-1</c> when unsupported.</returns>
+#pragma warning disable S107 // Public source-generator virtual zero-GC span contract passes parameters directly.
     public virtual int ReadRowsUtf8ToSpan(
         ReadOnlySpan<byte> input,
         ref int pos,
@@ -421,6 +434,7 @@ public abstract class AxonTypeInfo<T>
         Span<T> destination,
         ref byte[]? scratch,
         AxonStringCache? stringCache) => -1;
+#pragma warning restore S107
 
     /// <summary>
     /// Writes an AXON Binary v3 columnar body for <paramref name="items"/> directly into <paramref name="buffer"/>

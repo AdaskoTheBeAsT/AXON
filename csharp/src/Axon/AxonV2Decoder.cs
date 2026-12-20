@@ -37,6 +37,7 @@ internal static class AxonV2Decoder
         }
     }
 
+#pragma warning disable S107 // Internal v2 row decoder passes ref spans and scratch without allocation.
     public static int ReadV2Rows<T>(
         ReadOnlySpan<char> input,
         ref int pos,
@@ -49,6 +50,7 @@ internal static class AxonV2Decoder
         List<T> result,
         ref char[]? scratch,
         AxonStringCache? stringCache)
+#pragma warning restore S107
     {
         var state = new AxonV2RowState(schema);
         var canonicalSchema = CreateCanonicalSchema(schema);
@@ -82,6 +84,7 @@ internal static class AxonV2Decoder
         return blockRows;
     }
 
+#pragma warning disable S107 // Internal v2 streamed row decoder passes ref spans and scratch without allocation.
     public static T ReadSingleStreamedRow<T>(
         ReadOnlySpan<char> rawLine,
         AxonV2RowState state,
@@ -91,6 +94,7 @@ internal static class AxonV2Decoder
         bool strict,
         ref char[]? scratch,
         AxonStringCache? stringCache)
+#pragma warning restore S107
     {
         using var canonicalLine = new AxonCharBuffer(Math.Max(128, rawLine.Length * 2));
         state.ExpandRowToCanonicalLine(rawLine, strict, ref scratch, canonicalLine);

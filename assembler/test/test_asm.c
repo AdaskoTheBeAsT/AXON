@@ -15,7 +15,7 @@
 
 #ifdef _WIN32
 #  define WIN32_LEAN_AND_MEAN
-#  include <windows.h>
+#  include <Windows.h>
 static double now_seconds(void) {
     static LARGE_INTEGER freq = {0};
     LARGE_INTEGER t;
@@ -125,7 +125,7 @@ static void verify_all_tiers(uint64_t hw_caps) {
         assert(memcmp(copy_buf, "Alice Smith", 11) == 0);
         assert(axon_asm_copy_if_clean((const uint8_t*)dirty, strlen(dirty), '|', copy_buf, flags) == (size_t)-1);
 
-        /* index_fields: row1(6+1) + row2(6+1) + row3(7 with escaped \|+1) = 22 across 3 rows */
+        /* index_fields expects 22 markers across 3 rows (7, 7, and 8 including escaped delimiter) */
         uint32_t foffsets[32];
         int32_t fspec = -1;
         size_t fcnt = axon_asm_index_fields((const uint8_t*)sample, slen, '|', foffsets, 32, &fspec, flags);
@@ -135,7 +135,9 @@ static void verify_all_tiers(uint64_t hw_caps) {
         assert(foffsets[6] == expected_nl);
 
         /* pack_bools & unpack_bools round-trip across non-multiple-of-32 count */
-        uint8_t b_in[73], b_out[73], b_packed[16];
+        uint8_t b_in[73];
+        uint8_t b_out[73];
+        uint8_t b_packed[16];
         for (int bi = 0; bi < 73; bi++) b_in[bi] = (uint8_t)((bi * 7 + 1) % 3 != 0);
         size_t pbytes = axon_asm_pack_bools(b_in, 73, b_packed, flags);
         assert(pbytes == 10);
@@ -198,7 +200,8 @@ static void verify_int_and_binary_kernels(void) {
     assert(memcmp(seq, dec, sizeof(seq)) == 0);
 
     /* Int32 columnar ZigZag + Delta + VarInt round-trip including INT32_MIN/MAX & AVX2 edge cases */
-    int32_t seq32[1024], dec32[1024];
+    int32_t seq32[1024];
+    int32_t dec32[1024];
     for (int i = 0; i < 1024; i++) seq32[i] = 1000 + i * 3 - (i % 7) * 5;
     seq32[15] = INT32_MAX;
     seq32[16] = INT32_MIN;
@@ -231,7 +234,9 @@ static void verify_int_and_binary_kernels(void) {
 
     /* Pack & unpack booleans across all AVX2/64/32/8/tail lengths */
     const size_t bool_counts[] = { 1, 7, 8, 15, 16, 31, 32, 33, 63, 64, 65, 95, 96, 97, 1000 };
-    uint8_t b_src[1024], b_dst[1024], b_pk[160];
+    uint8_t b_src[1024];
+    uint8_t b_dst[1024];
+    uint8_t b_pk[160];
     for (size_t i = 0; i < 1024; i++) b_src[i] = (uint8_t)(((i * 37 + 13) % 5) != 0);
     for (size_t bi = 0; bi < sizeof(bool_counts) / sizeof(bool_counts[0]); bi++) {
         size_t cnt = bool_counts[bi];
@@ -274,10 +279,11 @@ static void benchmark_isa_tiers(void) {
 
     for (int t = 0; t < 3; t++) {
         uint64_t f = flags_list[t];
-        volatile size_t sink = 0;
+        volatile size_t sink = 0; /* NOSONAR - S3687: single-threaded benchmark DCE barrier */
         for (int w = 0; w < 500; w++) sink += axon_asm_count_rows(payload, pos, f);
 
-        double cnt_samples[5], idx_samples[5];
+        double cnt_samples[5];
+        double idx_samples[5];
         for (int s = 0; s < 5; s++) {
             double t0 = now_seconds();
             for (int r = 0; r < iters; r++) {
@@ -299,7 +305,7 @@ static void benchmark_isa_tiers(void) {
         double gbps_idx = ((double)pos / (idx_us * 1e-6)) / 1e9;
 
         printf("  %-10s | count_rows: %6.2f us (%6.2f GB/s) | index_delims: %6.2f us (%5.2f GB/s) [sink=%zu]\n",
-            label_list[t], cnt_us, gbps_cnt, idx_us, gbps_idx, (size_t)(sink & 1));
+            label_list[t], cnt_us, gbps_cnt, idx_us, gbps_idx, sink & 1);
     }
 
     free(payload);
@@ -337,6 +343,7 @@ static inline uint8_t* write_varu32(uint8_t* p, uint32_t v) {
 }
 
 static inline const uint8_t* read_varu32(const uint8_t* p, const uint8_t* end, uint32_t* out) {
+    if (!p || !end) return NULL;
     uint32_t v = 0;
     unsigned shift = 0;
     while (p < end) {
@@ -444,7 +451,7 @@ static size_t asm_v1_parse_employees(
     size_t f_idx = 0;
     size_t pos = 0;
 
-    while (pos < body_len && row_idx < max_rows) {
+    while (pos < body_len && row_idx < max_rows) { /* NOSONAR - S924: terminator and bounds early exit */
         if (body[pos] == '~') break;
         if (f_idx + 7 > total_fields) break;
 
@@ -488,7 +495,7 @@ static size_t asm_v1_parse_employees(
     return row_idx;
 }
 
-static size_t asm_binv3_encode_employees(
+static size_t asm_binv3_encode_employees( /* NOSONAR - S107: benchmark encoder scratch buffers */
     const EmpRow* rows,
     size_t count,
     uint8_t* out_buf,
@@ -513,7 +520,7 @@ static size_t asm_binv3_encode_employees(
     };
 
     uint8_t* p = out_buf;
-    uint8_t* end = out_buf + out_cap;
+    const uint8_t* end = out_buf + out_cap;
     memcpy(p, kBinHeader, sizeof(kBinHeader));
     p += sizeof(kBinHeader);
     p = write_varu32(p, (uint32_t)count);
@@ -573,16 +580,22 @@ static size_t asm_binv3_decode_employees(
     p += 2; /* version + flags */
 
     /* Skip schema header */
-    uint32_t sname_len = 0, col_count = 0, row_count = 0;
+    uint32_t sname_len = 0;
+    uint32_t col_count = 0;
+    uint32_t row_count = 0;
     p = read_varu32(p, end, &sname_len);
+    if (!p || (size_t)(end - p) < sname_len) return 0;
     p += sname_len;
     p = read_varu32(p, end, &col_count);
+    if (!p) return 0;
     for (uint32_t c = 0; c < col_count; c++) {
         uint32_t flen = 0;
         p = read_varu32(p, end, &flen);
+        if (!p || (size_t)(end - p) < flen + 2) return 0;
         p += flen + 2; /* name + kind + flags */
     }
     p = read_varu32(p, end, &row_count);
+    if (!p) return 0;
     if (row_count > max_rows) row_count = (uint32_t)max_rows;
 
     /* Col 0: id (ASM ZigZag + Delta + VarInt decode) */
@@ -592,8 +605,10 @@ static size_t asm_binv3_decode_employees(
 
     /* Col 1: name (zero-copy slice) */
     for (uint32_t i = 0; i < row_count; i++) {
+        if (p >= end) return 0;
         uint32_t sl = *p++;
-        if (sl >= 0x80u) { p--; p = read_varu32(p, end, &sl); }
+        if (sl >= 0x80u) { p--; p = read_varu32(p, end, &sl); if (!p) return 0; }
+        if ((size_t)(end - p) < sl) return 0;
         out_rows[i].name.ptr = p;
         out_rows[i].name.len = sl;
         p += sl;
@@ -601,8 +616,10 @@ static size_t asm_binv3_decode_employees(
 
     /* Col 2: email (zero-copy slice) */
     for (uint32_t i = 0; i < row_count; i++) {
+        if (p >= end) return 0;
         uint32_t sl = *p++;
-        if (sl >= 0x80u) { p--; p = read_varu32(p, end, &sl); }
+        if (sl >= 0x80u) { p--; p = read_varu32(p, end, &sl); if (!p) return 0; }
+        if ((size_t)(end - p) < sl) return 0;
         out_rows[i].email.ptr = p;
         out_rows[i].email.len = sl;
         p += sl;
@@ -610,8 +627,10 @@ static size_t asm_binv3_decode_employees(
 
     /* Col 3: department (zero-copy slice) */
     for (uint32_t i = 0; i < row_count; i++) {
+        if (p >= end) return 0;
         uint32_t sl = *p++;
-        if (sl >= 0x80u) { p--; p = read_varu32(p, end, &sl); }
+        if (sl >= 0x80u) { p--; p = read_varu32(p, end, &sl); if (!p) return 0; }
+        if ((size_t)(end - p) < sl) return 0;
         out_rows[i].department.ptr = p;
         out_rows[i].department.len = sl;
         p += sl;
@@ -639,7 +658,7 @@ static size_t asm_binv3_decode_employees(
     return row_count;
 }
 
-static void benchmark_1000_employees_asm(void) {
+static void benchmark_1000_employees_asm(void) { /* NOSONAR - S3776: end-to-end benchmark driver */
     static const char* kFirst[] = {
         "Alice","Bob","Carol","Dave","Eve","Frank","Grace","Henry","Ivy","Jack",
         "Kate","Leo","Mia","Noah","Olivia","Peter","Quinn","Rose","Sam","Tina"
@@ -734,7 +753,7 @@ static void benchmark_1000_employees_asm(void) {
     }
 
     const int iters = 5000;
-    volatile size_t sink = 0;
+    volatile size_t sink = 0; /* NOSONAR - S3687: single-threaded benchmark DCE barrier */
     for (int w = 0; w < 200; w++) {
         sink += asm_v1_serialize_employees(src, N, v1_buf, AXON_ISA_AUTO);
         sink += asm_v1_parse_employees(v1_buf, v1_len, dst, N, scratch_fields, 16384, AXON_ISA_AUTO);
@@ -742,7 +761,10 @@ static void benchmark_1000_employees_asm(void) {
         sink += asm_binv3_decode_employees(bin_buf, bin_len, dst, N, col_ids, col_years, col_bools);
     }
 
-    double s_v1_ser[5], s_v1_par[5], s_b3_enc[5], s_b3_dec[5];
+    double s_v1_ser[5];
+    double s_v1_par[5];
+    double s_b3_enc[5];
+    double s_b3_dec[5];
     for (int r = 0; r < 5; r++) {
         double t0 = now_seconds();
         for (int k = 0; k < iters; k++)
@@ -772,7 +794,7 @@ static void benchmark_1000_employees_asm(void) {
 
     printf("\n=== x86-64 Assembly End-to-End 1,000-Employee Benchmark (7 cols, zero-copy) ===\n");
     printf("  Payload sizes:  v1 UTF-8 = %zu B | Binary v3 = %zu B [verified lossless, sink=%zu]\n",
-        v1_len, bin_len, (size_t)(sink & 1));
+        v1_len, bin_len, sink & 1);
     printf("  v1 Serialize:       %6.2f us (%6.2f GB/s)\n", s_v1_ser[2], ((double)v1_len  / (s_v1_ser[2] * 1e-6)) / 1e9);
     printf("  v1 Parse:           %6.2f us (%6.2f GB/s)\n", s_v1_par[2], ((double)v1_len  / (s_v1_par[2] * 1e-6)) / 1e9);
     printf("  Binary v3 Encode:   %6.2f us (%6.2f GB/s)\n", s_b3_enc[2], ((double)bin_len / (s_b3_enc[2] * 1e-6)) / 1e9);

@@ -94,7 +94,11 @@ pub unsafe fn split_row_avx2_raw<const DELIM: u8>(
     ends_ptr: *mut u32,
     cap: usize,
 ) -> FastSplitResult {
-    use std::arch::x86_64::*;
+    use std::arch::x86_64::{
+        __m128i, __m256i, _mm256_cmpeq_epi8, _mm256_loadu_si256, _mm256_movemask_epi8,
+        _mm256_or_si256, _mm256_set1_epi8, _mm_cmpeq_epi8, _mm_loadu_si128, _mm_movemask_epi8,
+        _mm_or_si128, _mm_set1_epi8,
+    };
 
     let len = line.len();
     let ptr = line.as_ptr();
@@ -195,7 +199,9 @@ unsafe fn split_row_sse2_raw<const DELIM: u8>(
     ends_ptr: *mut u32,
     cap: usize,
 ) -> FastSplitResult {
-    use std::arch::x86_64::*;
+    use std::arch::x86_64::{
+        __m128i, _mm_cmpeq_epi8, _mm_loadu_si128, _mm_movemask_epi8, _mm_or_si128, _mm_set1_epi8,
+    };
 
     let len = line.len();
     let ptr = line.as_ptr();
@@ -263,7 +269,10 @@ unsafe fn split_row_neon_raw<const DELIM: u8>(
     ends_ptr: *mut u32,
     cap: usize,
 ) -> FastSplitResult {
-    use std::arch::aarch64::*;
+    use std::arch::aarch64::{
+        vaddv_u8, vandq_u8, vceqq_u8, vdupq_n_u8, vget_high_u8, vget_low_u8, vld1q_u8, vmaxvq_u8,
+        vorrq_u8,
+    };
 
     let len = line.len();
     let ptr = line.as_ptr();
@@ -492,7 +501,10 @@ pub fn try_write_clean_str_simd<const DELIM: u8>(dst: &mut Vec<u8>, src: &[u8]) 
 #[target_feature(enable = "avx2")]
 #[inline]
 unsafe fn try_copy_clean_avx2<const DELIM: u8>(dst: *mut u8, src: &[u8]) -> bool {
-    use std::arch::x86_64::*;
+    use std::arch::x86_64::{
+        __m256i, _mm256_cmpeq_epi8, _mm256_loadu_si256, _mm256_min_epu8, _mm256_movemask_epi8,
+        _mm256_or_si256, _mm256_set1_epi8, _mm256_storeu_si256,
+    };
 
     let len = src.len();
     let ptr = src.as_ptr();
@@ -537,7 +549,10 @@ unsafe fn try_copy_clean_avx2<const DELIM: u8>(dst: *mut u8, src: &[u8]) -> bool
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "sse2")]
 unsafe fn try_copy_clean_sse2<const DELIM: u8>(dst: *mut u8, src: &[u8]) -> bool {
-    use std::arch::x86_64::*;
+    use std::arch::x86_64::{
+        __m128i, _mm_cmpeq_epi8, _mm_loadu_si128, _mm_min_epu8, _mm_movemask_epi8, _mm_or_si128,
+        _mm_set1_epi8, _mm_storeu_si128,
+    };
 
     let len = src.len();
     let ptr = src.as_ptr();

@@ -8,6 +8,7 @@ import {
   trimLineStart,
 } from './axon-parser.js';
 import {
+  charCode,
   formatBaseDate,
   formatIsoUtcFast,
   formatStringFast,
@@ -77,11 +78,11 @@ function inferTypeCode(value: unknown): AxonType {
   return AxonType.String;
 }
 
-function inferSchemaFields(items: readonly object[]): InferredField[] {
+function inferSchemaFields(items: readonly object[]): InferredField[] { // NOSONAR - S3776: schema inference scanner
   let first: Record<string, unknown> | null = null;
-  for (let i = 0; i < items.length; i++) {
-    if (items[i] != null) {
-      first = items[i] as Record<string, unknown>;
+  for (const item of items) {
+    if (item != null) {
+      first = item as Record<string, unknown>;
       break;
     }
   }
@@ -105,7 +106,7 @@ function inferSchemaFields(items: readonly object[]): InferredField[] {
   }
 
   // Scan up to 16 rows to resolve null columns and promote I -> F if any float appears
-  const limit = items.length < 16 ? items.length : 16;
+  const limit = Math.min(items.length, 16);
   for (let r = 1; r < limit; r++) {
     const rec = items[r] as Record<string, unknown> | null | undefined;
     if (rec == null) continue;
@@ -123,8 +124,8 @@ function inferSchemaFields(items: readonly object[]): InferredField[] {
     if (unresolved === 0 && r >= 7) {
       // Already scanned 8 rows with all types resolved; check remaining only if integer cols remain
       let hasInt = false;
-      for (let c = 0; c < fields.length; c++) {
-        if (fields[c].code === AxonType.Integer) {
+      for (const field of fields) {
+        if (field.code === AxonType.Integer) {
           hasInt = true;
           break;
         }
@@ -145,10 +146,10 @@ function getCompiledSerializer(
   fields: readonly InferredField[],
   delim: AxonDelimiter
 ): CompiledRowSerializer {
-  const delimCode = delim.charCodeAt(0);
+  const delimCode = charCode(delim, 0);
   let cacheKey = delim + '|';
-  for (let i = 0; i < fields.length; i++) {
-    cacheKey += fields[i].name + ':' + fields[i].code + ',';
+  for (const field of fields) {
+    cacheKey += field.name + ':' + field.code + ',';
   }
 
   const cached = serializerFnCache.get(cacheKey);
@@ -181,11 +182,10 @@ function getCompiledSerializer(
         const firstCheck = isFirst
           ? ' || c0 === 96 || c0 === 126 || c0 === 64'
           : '';
-        const emptyExpr = isOnly ? '""' : '""';
         if (isOnly) {
-          exprs[c] = `((v = ${prop}) == null ? "_" : (typeof v === "string" ? ((l = v.length) === 0 ? "\\"\\"" : ((c0 = v.charCodeAt(0)) <= 32 || v.charCodeAt(l - 1) <= 32 || (l === 1 && c0 === 95)${firstCheck} || escRe.test(v)) ? fmtStr(v, ${delimCode}, true, true, false) : v) : fmtStr(String(v), ${delimCode}, true, true, false)))`;
+          exprs[c] = String.raw`((v = ${prop}) == null ? "_" : (typeof v === "string" ? ((l = v.length) === 0 ? "\"\"" : ((c0 = v.charCodeAt(0)) <= 32 || v.charCodeAt(l - 1) <= 32 || (l === 1 && c0 === 95)${firstCheck} || escRe.test(v)) ? fmtStr(v, ${delimCode}, true, true, false) : v) : fmtStr(String(v), ${delimCode}, true, true, false)))`;
         } else {
-          exprs[c] = `((v = ${prop}) == null ? "_" : (typeof v === "string" ? ((l = v.length) === 0 ? ${emptyExpr} : ((c0 = v.charCodeAt(0)) <= 32 || v.charCodeAt(l - 1) <= 32 || (l === 1 && c0 === 95)${firstCheck} || escRe.test(v)) ? fmtStr(v, ${delimCode}, ${isFirst}, false, false) : v) : fmtStr(String(v), ${delimCode}, ${isFirst}, false, false)))`;
+          exprs[c] = `((v = ${prop}) == null ? "_" : (typeof v === "string" ? ((l = v.length) === 0 ? "" : ((c0 = v.charCodeAt(0)) <= 32 || v.charCodeAt(l - 1) <= 32 || (l === 1 && c0 === 95)${firstCheck} || escRe.test(v)) ? fmtStr(v, ${delimCode}, ${isFirst}, false, false) : v) : fmtStr(String(v), ${delimCode}, ${isFirst}, false, false)))`;
         }
         break;
       }
@@ -207,11 +207,13 @@ function getCompiledSerializer(
   }
 
   // Build row expression: avoids intermediate array allocation, creates V8 ConsString directly
-  lines.push('  out += ' + exprs.join(' + ' + delimLit + ' + ') + ' + "\\n";');
-  lines.push('}');
-  lines.push('return out + "~";');
+  lines.push(
+    '  out += ' + exprs.join(' + ' + delimLit + ' + ') + String.raw` + "\n";`,
+    '}',
+    'return out + "~";'
+  );
 
-  const fn = new Function('escRe', 'fmtStr', 'fmtDate', 'items', 'header', lines.join('\n')) as (
+  const fn = new Function('escRe', 'fmtStr', 'fmtDate', 'items', 'header', lines.join('\n')) as ( // NOSONAR - S1523: JIT-compiled row serializer with JSON-escaped field names
     escRe: RegExp,
     fmtStr: typeof formatStringFast,
     fmtDate: typeof formatDateAny,
@@ -220,7 +222,7 @@ function getCompiledSerializer(
   ) => string;
 
   const bound: CompiledRowSerializer = (items, header) =>
-    fn(re, formatStringFast, formatDateAny, items, header);
+    fn(re, formatStringFast, formatDateAny, items, header); // NOSONAR - S1523: invokes JIT-compiled row serializer
   serializerFnCache.set(cacheKey, bound);
   return bound;
 }
@@ -232,7 +234,7 @@ function getCompiledRowObjectMaker(schema: Schema): CompiledRowObjectMaker {
   const props = schema.fields.map(
     (f, i) => `${JSON.stringify(f.name)}: vals[${i}]`
   );
-  const fn = new Function('vals', `return { ${props.join(', ')} };`) as CompiledRowObjectMaker;
+  const fn = new Function('vals', `return { ${props.join(', ')} };`) as CompiledRowObjectMaker; // NOSONAR - S1523: JIT fixed-shape object constructor with JSON-escaped keys
   rowObjectMakerCache.set(schema.headerKey, fn);
   return fn;
 }
@@ -244,7 +246,7 @@ function getCompiledRowFactorySetter(schema: Schema): CompiledRowFactorySetter {
   const assigns = schema.fields.map(
     (f, i) => `t[${JSON.stringify(f.name)}] = vals[${i}];`
   );
-  const fn = new Function('vals', 't', `${assigns.join('\n')}\nreturn t;`) as CompiledRowFactorySetter;
+  const fn = new Function('vals', 't', `${assigns.join('\n')}\nreturn t;`) as CompiledRowFactorySetter; // NOSONAR - S1523: JIT factory property setter with JSON-escaped keys
   rowFactorySetterCache.set(schema.headerKey, fn);
   return fn;
 }
@@ -262,18 +264,18 @@ function getCompiledDirectReader(schema: Schema): CompiledDirectBlockReader {
   const fc = fields.length;
   const delim = schema.delimiter;
   const delimLit = JSON.stringify(delim);
-  const delimCode = delim.charCodeAt(0);
+  const delimCode = charCode(delim, 0);
 
   const body: string[] = [
     'const len = input.length;',
     'let pos = startPos;',
-    'let nextQuote = input.indexOf("\\"", pos);',
+    String.raw`let nextQuote = input.indexOf("\"", pos);`,
     'if (nextQuote < 0) nextQuote = len;',
-    'let nextSlash = input.indexOf("\\\\", pos);',
+    String.raw`let nextSlash = input.indexOf("\\", pos);`,
     'if (nextSlash < 0) nextSlash = len;',
     'const useFactory = factory !== undefined;',
     'while (pos < len) {',
-    '  let nl = input.indexOf("\\n", pos);',
+    String.raw`  let nl = input.indexOf("\n", pos);`,
     '  if (nl < 0) nl = len;',
     '  let ls = pos;',
     '  let le = nl;',
@@ -287,8 +289,8 @@ function getCompiledDirectReader(schema: Schema): CompiledDirectBlockReader {
     '  const c0 = input.charCodeAt(ls);',
     '  if (c0 === 126) break;',
     '  if (isLegacy && c0 === 64 && input.startsWith("@end", ls)) break;',
-    '  if (nextQuote < ls) { nextQuote = input.indexOf("\\"", ls); if (nextQuote < 0) nextQuote = len; }',
-    '  if (nextSlash < ls) { nextSlash = input.indexOf("\\\\", ls); if (nextSlash < 0) nextSlash = len; }',
+    String.raw`  if (nextQuote < ls) { nextQuote = input.indexOf("\"", ls); if (nextQuote < 0) nextQuote = len; }`,
+    String.raw`  if (nextSlash < ls) { nextSlash = input.indexOf("\\", ls); if (nextSlash < 0) nextSlash = len; }`,
     '  if (nextQuote >= le && nextSlash >= le) {',
     '    let p = ls, s;',
   ];
@@ -296,8 +298,7 @@ function getCompiledDirectReader(schema: Schema): CompiledDirectBlockReader {
   for (let i = 0; i < fc; i++) {
     const f = fields[i];
     if (i < fc - 1) {
-      body.push(`    s = input.indexOf(${delimLit}, p);`);
-      body.push('    if (s < 0 || s > le) s = le;');
+      body.push(`    s = input.indexOf(${delimLit}, p);`, '    if (s < 0 || s > le) s = le;');
     } else {
       body.push('    s = le;');
     }
@@ -343,25 +344,25 @@ function getCompiledDirectReader(schema: Schema): CompiledDirectBlockReader {
     .map((f, i) => `t[${JSON.stringify(f.name)}] = v${i};`)
     .join(' ');
 
-  body.push('    if (useFactory) {');
-  body.push(`      const t = factory(); ${factoryAssigns} out.push(t);`);
-  body.push('    } else {');
-  body.push(`      out.push({ ${objProps} });`);
-  body.push('    }');
-  body.push('  } else {');
   body.push(
-    `    const row = parseGeneralRow(input, ls, le, fields, ${delimCode}, baseDateMs, false, 0, null, null);`
+    '    if (useFactory) {',
+    `      const t = factory(); ${factoryAssigns} out.push(t);`,
+    '    } else {',
+    `      out.push({ ${objProps} });`,
+    '    }',
+    '  } else {',
+    `    const row = parseGeneralRow(input, ls, le, fields, ${delimCode}, baseDateMs, false, 0, null, null);`,
+    '    if (useFactory) {',
+    '      out.push(factorySetter(row, factory()));',
+    '    } else {',
+    '      out.push(rowMaker(row));',
+    '    }',
+    '  }',
+    '}',
+    'return pos;'
   );
-  body.push('    if (useFactory) {');
-  body.push('      out.push(factorySetter(row, factory()));');
-  body.push('    } else {');
-  body.push('      out.push(rowMaker(row));');
-  body.push('    }');
-  body.push('  }');
-  body.push('}');
-  body.push('return pos;');
 
-  const compiled = new Function(
+  const compiled = new Function( // NOSONAR - S1523: JIT direct-to-object block parser with JSON-escaped field names
     'parseIntRange',
     'parseFloatRange',
     'parseTimestampRange',
@@ -379,7 +380,7 @@ function getCompiledDirectReader(schema: Schema): CompiledDirectBlockReader {
     'out',
     'factory',
     'let bc;\n' + body.join('\n')
-  ) as (
+  ) as ( // NOSONAR - S107: JIT compiled reader signature
     pInt: typeof parseIntRange,
     pFloat: typeof parseFloatRange,
     pTs: typeof parseTimestampRange,
@@ -409,7 +410,7 @@ function getCompiledDirectReader(schema: Schema): CompiledDirectBlockReader {
     out,
     factory
   ) =>
-    compiled(
+    compiled( // NOSONAR - S1523: invokes JIT-compiled block parser
       parseIntRange,
       parseFloatRange,
       parseTimestampRange,
@@ -470,16 +471,16 @@ function hasV2Options(options?: AxonSerializerOptions): boolean {
 
 function formatHeaderValue(val: string): string {
   for (let i = 0; i < val.length; i++) {
-    const c = val.charCodeAt(i);
+    const c = charCode(val, i);
     if (c === 44 || c === 91 || c === 93 || c === 40 || c === 41 || c === 61 || c === 34 || c === 92 || c <= 32) {
       let out = '"';
       for (let j = 0; j < val.length; j++) {
-        const ch = val.charCodeAt(j);
+        const ch = charCode(val, j);
         if (ch === 92) out += '\\\\';
-        else if (ch === 34) out += '\\"';
-        else if (ch === 10) out += '\\n';
-        else if (ch === 13) out += '\\r';
-        else if (ch === 9) out += '\\t';
+        else if (ch === 34) out += String.raw`\"`;
+        else if (ch === 10) out += String.raw`\n`;
+        else if (ch === 13) out += String.raw`\r`;
+        else if (ch === 9) out += String.raw`\t`;
         else out += val[j];
       }
       return out + '"';
@@ -497,11 +498,11 @@ interface V2ColumnPlan {
   dictLookup: Map<string, number> | null;
 }
 
-function formatV2RawCell(v: unknown, code: AxonType, baseDayMs: number | null): string | null {
+function formatV2RawCell(v: unknown, code: AxonType, baseDayMs: number | null): string | null { // NOSONAR - S3776: v2 cell formatter
   if (v === null || v === undefined) return null;
   switch (code) {
     case AxonType.String:
-      return typeof v === 'string' ? v : String(v);
+      return typeof v === 'string' ? v : String(v); // NOSONAR - S6551: dynamic cell fallback stringification
     case AxonType.Integer:
       return String(Math.trunc(Number(v)));
     case AxonType.Float:
@@ -526,11 +527,11 @@ function formatV2RawCell(v: unknown, code: AxonType, baseDayMs: number | null): 
       return formatIsoUtcFast(d);
     }
     default:
-      return String(v);
+      return String(v); // NOSONAR - S6551: dynamic cell fallback stringification
   }
 }
 
-function serializeV2Compact(
+function serializeV2Compact( // NOSONAR - S3776: v2 CompactLlm columnar planner and serializer
   items: readonly object[],
   fields: readonly InferredField[],
   blockName: string,
@@ -539,7 +540,7 @@ function serializeV2Compact(
   const rowCount = items.length;
   const colCount = fields.length;
   const delim: AxonDelimiter = options.delimiter ?? ',';
-  const delimCode = delim.charCodeAt(0);
+  const delimCode = charCode(delim, 0);
 
   // Detect optional @yyMMdd baseDate for Timestamp columns
   let baseDate: Date | undefined;
@@ -854,12 +855,12 @@ function serializeV2Compact(
   return out + '~';
 }
 
-function writeValueCompact(v: unknown, code: AxonType): string {
+function writeValueCompact(v: unknown, code: AxonType): string { // NOSONAR - S3776: compact value formatter
   if (v === null || v === undefined) return '_';
 
   switch (code) {
     case AxonType.String:
-      return formatStringFast(typeof v === 'string' ? v : String(v), 124, false, false, false);
+      return formatStringFast(typeof v === 'string' ? v : String(v), 124, false, false, false); // NOSONAR - S6551: dynamic cell fallback stringification
     case AxonType.Integer:
       return String(Math.trunc(Number(v)));
     case AxonType.Float:
@@ -892,7 +893,7 @@ function writeValueCompact(v: unknown, code: AxonType): string {
       );
     }
     default:
-      return formatStringFast(String(v), 124, false, false, false);
+      return formatStringFast(String(v), 124, false, false, false); // NOSONAR - S6551: dynamic cell fallback stringification
   }
 }
 
@@ -917,7 +918,7 @@ function resolveTimeSeriesBaseDate(
   return now;
 }
 
-function readBlockDirect<T extends object>(
+function readBlockDirect<T extends object>( // NOSONAR - S3776: direct block reader
   input: string,
   schema: Schema,
   startPos: number,
@@ -948,7 +949,7 @@ function readBlockDirect<T extends object>(
   }
 
   // V2 / features path with compiled fixed-shape object construction
-  const delimCode = schema.delimiter.charCodeAt(0);
+  const delimCode = charCode(schema.delimiter, 0);
   const rowMaker = getCompiledRowObjectMaker(schema);
   const factorySetter = factory ? getCompiledRowFactorySetter(schema) : null;
   const deltaState = fields.some((f) => f.isDelta)
@@ -963,15 +964,15 @@ function readBlockDirect<T extends object>(
     const nl = findLineEnd(input, pos);
     let ls = pos;
     let le = nl;
-    if (le > ls && input.charCodeAt(le - 1) === 13) le--;
-    if (ls < le && input.charCodeAt(ls) <= 32) {
+    if (le > ls && charCode(input, le - 1) === 13) le--;
+    if (ls < le && charCode(input, ls) <= 32) {
       ls = trimLineStart(input, ls, le);
       le = trimLineEnd(input, ls, le);
     }
     pos = nl < len ? nl + 1 : len;
 
     if (ls >= le) continue;
-    const c0 = input.charCodeAt(ls);
+    const c0 = charCode(input, ls);
     if (c0 === 126) break;
     if (isLegacy && c0 === 64 && input.startsWith('@end', ls)) break;
 
@@ -1082,7 +1083,7 @@ export class AxonSerializer {
     return AxonBinarySerializer.serializeBinary(items, name ?? 'Data', compression);
   }
 
-  static serializeTimeSeries<T extends object>(
+  static serializeTimeSeries<T extends object>( // NOSONAR - S3776: time-series serializer
     items: readonly T[],
     name?: string,
     baseDate?: Date
@@ -1104,8 +1105,8 @@ export class AxonSerializer {
 
     let out = buildV1Header(name ?? 'Data', items.length, fields, '|', effectiveBase);
 
-    for (let r = 0; r < items.length; r++) {
-      const rec = items[r] as Record<string, unknown> | null;
+    for (const item of items) {
+      const rec = item as Record<string, unknown> | null;
       if (rec == null) {
         out += nullRow;
         continue;
@@ -1170,7 +1171,7 @@ export class AxonSerializer {
     return AxonBinarySerializer.deserializeBinary<T>(bytes);
   }
 
-  static deserializeBlock<T extends object>(
+  static deserializeBlock<T extends object>( // NOSONAR - S3776: named block deserializer
     axon: string,
     blockName: string,
     factory?: () => T
@@ -1186,7 +1187,7 @@ export class AxonSerializer {
       if (!hdr) break;
 
       if (hdr.schema.name.toLowerCase() === targetLower) {
-        pos = readBlockDirect(axon, hdr.schema, hdr.nextPos, hdr.isLegacy, result, factory);
+        readBlockDirect(axon, hdr.schema, hdr.nextPos, hdr.isLegacy, result, factory);
         break;
       }
 
@@ -1197,7 +1198,7 @@ export class AxonSerializer {
         const ls = trimLineStart(axon, pos, nl);
         pos = nl < len ? nl + 1 : len;
         if (ls >= nl) continue;
-        const c0 = axon.charCodeAt(ls);
+        const c0 = charCode(axon, ls);
         if (c0 === 126) break;
         if (hdr.isLegacy && c0 === 64 && axon.startsWith('@end', ls)) break;
       }
@@ -1209,10 +1210,9 @@ export class AxonSerializer {
   static deserializeWithMapper<T>(axon: string, mapper: (row: Row) => T): T[] {
     const { dataBlocks } = AxonParser.parse(axon);
     const result: T[] = [];
-    for (let b = 0; b < dataBlocks.length; b++) {
-      const rows = dataBlocks[b].rows;
-      for (let r = 0; r < rows.length; r++) {
-        result.push(mapper(rows[r]));
+    for (const block of dataBlocks) {
+      for (const row of block.rows) {
+        result.push(mapper(row));
       }
     }
     return result;
@@ -1222,7 +1222,7 @@ export class AxonSerializer {
     return this.deserialize<Record<string, unknown>>(axon);
   }
 
-  static deserializeOne<T extends object>(
+  static deserializeOne<T extends object>( // NOSONAR - S3776: single-row deserializer
     axon: string,
     factory?: () => T
   ): T | null {
@@ -1239,15 +1239,15 @@ export class AxonSerializer {
       const nl = findLineEnd(axon, pos);
       let ls = pos;
       let le = nl;
-      if (le > ls && axon.charCodeAt(le - 1) === 13) le--;
-      if (ls < le && axon.charCodeAt(ls) <= 32) {
+      if (le > ls && charCode(axon, le - 1) === 13) le--;
+      if (ls < le && charCode(axon, ls) <= 32) {
         ls = trimLineStart(axon, ls, le);
         le = trimLineEnd(axon, ls, le);
       }
       pos = nl < len ? nl + 1 : len;
 
       if (ls >= le) continue;
-      const c0 = axon.charCodeAt(ls);
+      const c0 = charCode(axon, ls);
       if (c0 === 126) return null;
       if (hdr.isLegacy && c0 === 64 && axon.startsWith('@end', ls)) return null;
 
@@ -1260,7 +1260,7 @@ export class AxonSerializer {
         ls,
         le,
         fields,
-        schema.delimiter.charCodeAt(0),
+        charCode(schema.delimiter, 0),
         baseDateMs,
         schema.version === 2,
         0,

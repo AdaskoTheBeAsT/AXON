@@ -185,12 +185,14 @@ class BinaryTests(unittest.TestCase):
                     deserialize_binary(frame)
 
     def test_unrepresentable_decimal_and_timestamp(self):
+        decimal_schema = Schema("D", (Field("d", "D"),))
+        decimal_rows = [{"d": Decimal("1e-29")}]
         with self.assertRaises(AxonError):
-            serialize_binary(Schema("D", (Field("d", "D"),)), [{"d": Decimal("1e-29")}])
+            serialize_binary(decimal_schema, decimal_rows)
+        ts_schema = Schema("T", (Field("t", "T"),))
+        ts_rows = [{"t": Timestamp(datetime(2025, 1, 1, tzinfo=UTC), 1)}]
         with self.assertRaises(AxonError):
-            serialize_binary(
-                Schema("T", (Field("t", "T"),)), [{"t": Timestamp(datetime(2025, 1, 1, tzinfo=UTC), 1)}]
-            )
+            serialize_binary(ts_schema, ts_rows)
 
 
 if __name__ == "__main__":

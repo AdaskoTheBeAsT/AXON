@@ -112,7 +112,9 @@ public sealed class AxonUtf8Buffer : IDisposable
         }
 
         uint mag;
+#pragma warning disable S2583 // Negative values wrap above 100u under the unsigned fast-path checks above.
         if (value < 0)
+#pragma warning restore S2583
         {
             dst = (byte)'-';
             p++;
@@ -166,7 +168,9 @@ public sealed class AxonUtf8Buffer : IDisposable
         }
 
         ulong mag;
+#pragma warning disable S2583 // Negative values wrap above 10ul under the unsigned fast-path check above.
         if (value < 0)
+#pragma warning restore S2583
         {
             dst = (byte)'-';
             p++;
@@ -367,6 +371,7 @@ public sealed class AxonUtf8Buffer : IDisposable
     /// <returns>The active reference to byte 0 of the backing buffer (updated if the slow path grew the buffer).</returns>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [MethodImpl(MethodImplOptions.AggressiveInlining | MethodImplOptions.AggressiveOptimization)]
+#pragma warning disable S107 // Source-generator hot-path writer passes ref buffer state directly.
     public static ref byte WriteUtf8StringAt(
         AxonUtf8Buffer buffer,
         ref byte buf,
@@ -376,6 +381,7 @@ public sealed class AxonUtf8Buffer : IDisposable
         byte delimiter,
         bool isFirstField,
         bool isOnlyField)
+#pragma warning restore S107
     {
         var span = value.Span;
         var len = span.Length;
@@ -444,6 +450,7 @@ public sealed class AxonUtf8Buffer : IDisposable
     /// <returns>The active reference to byte 0 of the backing buffer (updated if the slow path grew the buffer).</returns>
     [EditorBrowsable(EditorBrowsableState.Never)]
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#pragma warning disable S107 // Source-generator hot-path writer passes ref buffer state directly.
     public static ref byte WriteNullableUtf8StringAt(
         AxonUtf8Buffer buffer,
         ref byte buf,
@@ -453,6 +460,7 @@ public sealed class AxonUtf8Buffer : IDisposable
         byte delimiter,
         bool isFirstField,
         bool isOnlyField)
+#pragma warning restore S107
     {
         if (!value.HasValue)
         {
@@ -663,7 +671,9 @@ public sealed class AxonUtf8Buffer : IDisposable
         }
 
         uint mag;
+#pragma warning disable S2583 // Negative values wrap above 100u under the unsigned fast-path checks above.
         if (value < 0)
+#pragma warning restore S2583
         {
             dst = (byte)'-';
             _pos++;
@@ -710,7 +720,9 @@ public sealed class AxonUtf8Buffer : IDisposable
         }
 
         ulong mag;
+#pragma warning disable S2583 // Negative values wrap above 10ul under the unsigned fast-path check above.
         if (value < 0)
+#pragma warning restore S2583
         {
             dst = (byte)'-';
             _pos++;
@@ -1912,10 +1924,9 @@ public sealed class AxonUtf8Buffer : IDisposable
 
         if (value < 100_000_000u)
         {
-            var hi = value / 10_000u;
-            var lo = (int)(value - (hi * 10_000u));
+            var (hi, lo) = Math.DivRem(value, 10_000u);
             var hiLen = WriteUInt32UpTo4Digits(ref dst, hi);
-            Write4Digits(ref dst, hiLen, lo);
+            Write4Digits(ref dst, hiLen, (int)lo);
             return hiLen + 4;
         }
 
@@ -2075,6 +2086,7 @@ public sealed class AxonUtf8Buffer : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#pragma warning disable S107 // SIMD transcode kernel passes preloaded Vector256 registers directly.
     private static bool TryTranscodeChunk32(
         ref char src,
         ref byte dst,
@@ -2084,6 +2096,7 @@ public sealed class AxonUtf8Buffer : IDisposable
         Vector256<byte> vSlash,
         Vector256<byte> vSpace,
         Vector256<byte> vAsciiLimit)
+#pragma warning restore S107
     {
 #if NET11_0_OR_GREATER
         var b0 = Vector256.LoadUnsafe(ref Unsafe.As<char, byte>(ref Unsafe.Add(ref src, offset)));
@@ -2157,6 +2170,7 @@ public sealed class AxonUtf8Buffer : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
+#pragma warning disable S107 // SIMD transcode kernel passes preloaded Vector128 registers directly.
     private static bool TryTranscodeChunk16(
         ref char src,
         ref byte dst,
@@ -2166,6 +2180,7 @@ public sealed class AxonUtf8Buffer : IDisposable
         Vector128<byte> vSlash,
         Vector128<byte> vSpace,
         Vector128<byte> vAsciiLimit)
+#pragma warning restore S107
     {
 #if NET11_0_OR_GREATER
         var b0 = Vector128.LoadUnsafe(ref Unsafe.As<char, byte>(ref Unsafe.Add(ref src, offset)));
